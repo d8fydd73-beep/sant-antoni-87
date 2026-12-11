@@ -1,0 +1,115 @@
+\ ===========================================================================
+\ VICE87 bank D (Sant Antoni): the vehicle bank - pictures, 1K a vehicle
+\ (16 headings x 64 bytes) from DGFX - and, after them, code moved out of
+\ the full banks (the status screen).  Bank A finds it by the name at &8000
+\ and fetches pictures from it (fetchb: pages &C1-&DF as bank A sees them).
+\ Bank C calls its code through the jump table at &8018; it calls back into
+\ banks A and B by the stubs below, which keep A, X and Y.
+\ ===========================================================================
+INCLUDE "defs87.6502"
+INCLUDE "gfxconst87.6502"
+INCLUDE "asyms87.6502"          \ bank A's addresses (made by build87.py)
+INCLUDE "bsyms87.6502"          \ bank B's (B_...), made by build87.py
+ORG &8000
+GUARD &C000
+.dstart
+    EQUS "VICE87D", 0
+    SKIP &17 - 8
+    EQUB VERNUM                 \ &8017
+    JMP dstatus                 \ &8018 (f0: the status screen - in bank E now)
+    JMP mud                     \ &801B (every frame: mud, the footpath, a boat at sea)
+    JMP cdead                   \ &801E (a traffic car: does the road end ahead?)
+    JMP cwater                  \ &8021 (a walker: stepped into the sea?)
+    JMP missionw                \ &8024 (every frame: the opening, the first job, a story job)
+    JMP neusqw                  \ &8027 (no job going: Neus at the pier end)
+    JMP missfail                \ &802A (busted: a job's off)
+    JMP marhurt                 \ &802D (Mariano run over)
+ASSERT P% = &8030
+.gettile   JSR dtoak : EQUW A_gettile
+.sfx       JSR dtobk : EQUW B_sfx
+.blosecred JSR dtobk : EQUW B_losecred
+.bpch      JSR dtobk : EQUW B_pch
+.dnfx      JSR dtobk : EQUW B_nfx
+.dmorewanted JSR dtobk : EQUW B_morewanted
+.hostile   JSR dtoc : EQUW &8042
+.trustup   JSR dtoc : EQUW &8045
+.invfind   JSR dtoc : EQUW &8048
+.dtoc
+    STA cfa : STX cfx : STY cfy
+    LDA bankC : JMP dtofar
+.absa
+    CMP #&80 : BCC ab9
+    EOR #&FF : CLC : ADC #1
+.ab9
+    RTS
+.resetview JSR dtoak : EQUW A_resetview
+.drefresh  JSR dtoak : EQUW A_refreshtile
+.bsetmsg   JSR dtobk : EQUW B_setmsg
+.bsettxy   JSR dtobk : EQUW B_settxy
+.blkhide   JSR dtobk : EQUW B_lkhide
+.bhud      JSR dtobk : EQUW B_hud
+.bhudflush JSR dtobk : EQUW B_hudflush
+.bhush     JSR dtobk : EQUW B_hush
+.dtoak
+    STA cfa : STX cfx : STY cfy
+    LDA bankA : JMP dtofar
+.dtobk
+    STA cfa : STX cfx : STY cfy
+    LDA bankB
+.dtofar
+    STA farbk
+    PLA : STA cfp : PLA : STA cfp+1
+    LDY #1 : LDA (cfp),Y : STA fartgt
+    INY : LDA (cfp),Y : STA fartgt+1
+    LDA cfa : LDX cfx : LDY cfy
+    JMP farX
+\ a message here (X, Y): copied where bank B can see it, then shown
+.setmsg
+    STX src : STY src+1
+    LDY #0
+.dm1
+    LDA (src),Y : STA cmsgbuf,Y : BEQ dm2
+    INY : CPY #21 : BNE dm1
+.dm2
+    LDX #LO(cmsgbuf) : LDY #HI(cmsgbuf)
+    JMP bsetmsg
+ASSERT P% <= DGFX
+INCLUDE "dgfx87.6502"
+.dtoe
+    STA cfa : STX cfx : STY cfy
+    LDA bankE : JMP dtofar
+.dstatus   JSR dtoe : EQUW &801E      \ (bank E: the status screen)
+.eclub     JSR dtoe : EQUW &8018      \ (bank E: a club money mission's step)
+.exaviq    JSR dtoe : EQUW &801B      \ (bank E: Xavi at Es Paraiso?)
+.ecldone   JSR dtoe : EQUW &8021      \ (bank E: a club money mission done - the skip key)
+\ a message here with a number after it (tmp, tmp2)
+.costmsg
+    JSR dcopy
+    JSR dtobk : EQUW B_costmsg
+    RTS
+.freeslot
+    LDY #NOBJ-1
+.dfs1
+    LDA OTYPE,Y : ORA ODRAWN,Y : BEQ dfs9    \ (free, and its old picture gone)
+    DEY : BNE dfs1
+    SEC : RTS
+.dfs9
+    CLC : RTS
+.dcopy
+    STX src : STY src+1
+    LDY #0
+.dc1
+    LDA (src),Y : STA cmsgbuf,Y : BEQ dc2
+    INY : CPY #21 : BNE dc1
+.dc2
+    LDX #LO(cmsgbuf) : LDY #HI(cmsgbuf)
+    RTS
+INCLUDE "townd87.6502"
+INCLUDE "jobs87.6502"            \ (the places)
+INCLUDE "mission87.6502"
+INCLUDE "harbour87.6502"
+INCLUDE "okupa87.6502"
+INCLUDE "tclassd87.6502"          \ (bank A's tile classes: made by build87.py)
+.dend
+PRINT "bank D used", dend - dstart, "bytes"
+SAVE "VICE87D", dstart, &C000

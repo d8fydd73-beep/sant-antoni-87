@@ -1,0 +1,1022 @@
+\ (bank D: called from bank C through the jump table at &8024)
+\ ===========================================================================
+\ Sant Antoni '87, bank C: the opening and Mariano's first job.
+\  story 0: off the ferry - find Mariano, standing outside his bar on the
+\           West End (sell him the bag if you still have it)
+\  story 1: his first job, in steps (mstep):
+\           0 steal a car (the arrow points at the nearest parked one)
+\           1 pick Mariano up at his bar (stop beside him)
+\           2 drive him to meet the gang at a finca up the north track,
+\             without the police on you; leave the car and he walks home
+\  story 2: the phones ring for you
+\ ===========================================================================
+MEETPAY = 250
+NEUSPAY = 600
+
+\ the name on the panel while it's under way (X = offset in mnames)
+.setname
+    LDY #0
+.mi_sn1
+    LDA mnames,X : STA mname,Y
+    INX : INY : CPY #8 : BNE mi_sn1
+    RTS
+.mnames
+    EQUS "MARIANO "                          \ 0
+    EQUS "GET CAR "                          \ 8
+    EQUS "THE GANG"                          \ 16
+    EQUS "GET BOAT"                          \ 24
+    EQUS "THE DROP"                          \ 32
+    EQUS "NEUS    "                          \ 40
+    EQUS "HOSPITAL"                          \ 48
+    EQUS "COLLECT "                          \ 56
+    EQUS "THE DOOR"                          \ 64
+    EQUS "FLYERS  "                          \ 72
+    EQUS "THE BAR "                          \ 80
+    EQUS "THE MERC"                          \ 88
+    EQUS "FISHQUAY"                          \ 96 (the harbour family's: harbour87)
+    EQUS "MERCAT  "                          \ 104
+    EQUS "CALA GRA"                          \ 112
+    EQUS "GUARDIA "                          \ 120
+    EQUS "CRUSHER "                          \ 128
+    EQUS "MARINA  "                          \ 136
+    EQUS "THE SHIP"                          \ 144
+    EQUS "PEPITA  "                          \ 152 (the okupas: okupa87)
+    EQUS "BATTERY "                          \ 160
+    EQUS "TYRES   "                          \ 168
+    EQUS "RADIATOR"                          \ 176
+    EQUS "FUEL CAN"                          \ 184
+    EQUS "FAN BELT"                          \ 192
+    EQUS "THE BUS "                          \ 200
+    EQUS "IBIZA RD"                          \ 208
+NM_DOOR = 64 : NM_FLY = 72 : NM_BAR = 80 : NM_MERC = 88
+NM_MAR = 0 : NM_CAR = 8 : NM_GANG = 16 : NM_BOAT = 24 : NM_DROP = 32 : NM_NEUS = 40 : NM_HOSP = 48 : NM_GET = 56
+
+\ you, close to square A (x), Y (y): within 1 either way?  carry clear if so
+.nearxy
+    STY tmp4
+    SEC : SBC ptx : JSR absa : CMP #2 : BCS mi_nx9
+    LDA tmp4 : SEC : SBC pty : JSR absa : CMP #2
+.mi_nx9
+    RTS
+
+\ every frame while the opening or the first job's on (no other job)
+.mission
+    JSR marbye
+    JSR okscene
+    LDA story : BNE mi_msa
+    JMP mi_ms0
+.mi_msa
+    LDA mstep : BNE mi_msb
+    JMP msteal
+.mi_msb
+    CMP #MCOLLECT : BNE mi_ms1
+    JMP mcollect
+.mi_ms1
+    CMP #MDRIVE : BNE mi_ms2
+    JMP mdrive
+.mi_ms2
+    CMP #MBOARD : BNE mi_ms2a
+    JMP mboard
+.mi_ms2a
+    CMP #MALIGHT : BNE mi_ms2b
+    JMP malight
+.mi_ms2b
+    CMP #MHOSP : BCC mi_ms3
+    CMP #MERRGET : BCS mi_ms4
+    JMP hosp
+.mi_ms4
+    CMP #MCHAIN0 : BCS mi_ms5
+    JMP errand
+.mi_ms5
+    JMP chain
+.mi_ms3
+    JMP harbour
+
+\ story 0: find Mariano at his bar, on foot
+.mi_ms0
+    LDX #NM_MAR : JSR setname
+    LDA #BARX : STA jx : LDA #BARY : STA jy
+    LDA mode : BNE mi_ms09
+    LDA #BARX : LDY #BARY : JSR nearxy : BCS mi_ms09
+    LDA #1 : STA story
+    LDA #MSTEAL : STA mstep
+    LDA gmet : ORA #1 : STA gmet
+    LDA #TRUSTMEET : STA trust
+    LDA #SFX_JOB : JSR sfx
+    LDA #IT_DRUGS : JSR invfind : BCS mi_ms0n
+    \ the bag: he takes it, pays, and gives you a crowbar "for later"
+    LDA #IT_CROWBAR : STA inv,X
+    LDA #LO(500) : LDY #HI(500) : JSR paid
+    LDX #LO(mi_m_sold) : LDY #HI(mi_m_sold) : JMP setmsg
+.mi_ms0n
+    LDX #LO(mi_m_getcar) : LDY #HI(mi_m_getcar) : JMP setmsg
+.mi_ms09
+    RTS
+
+\ step 0: in any car (not the tractor) - the arrow at the nearest parked car
+.msteal
+    LDX #NM_CAR : JSR setname
+    LDA mode : BEQ mi_mst1
+    LDA pcol : CMP #TRACTCOL : BEQ mi_mst1
+    LDA #MCOLLECT : STA mstep
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(mi_m_pickup) : LDY #HI(mi_m_pickup) : JMP setmsg
+.mi_mst1
+    LDA invtick : AND #15 : BNE mi_mst9
+    LDA #&FF : STA tmp2                      \ (nearest so far)
+    LDX #NOBJ-1
+.mi_mst2
+    LDA OTYPE,X : CMP #OB_CAR : BNE mi_mst3
+    LDA OCOL,X : CMP #TRACTCOL : BEQ mi_mst3
+    LDA OXH,X : SEC : SBC pxh : JSR absa : STA tmp
+    LDA OYH,X : SEC : SBC pyh : JSR absa : CLC : ADC tmp : BCS mi_mst3
+    CMP tmp2 : BCS mi_mst3
+    STA tmp2
+    LDA OXH,X : SEC : SBC #XMARGIN : STA jx
+    LDA OYH,X : SEC : SBC #MARGIN : STA jy
+.mi_mst3
+    DEX : BNE mi_mst2
+.mi_mst9
+    RTS
+
+\ step 1: stop by Mariano in a car and he gets in
+.mcollect
+    LDX #NM_MAR : JSR setname
+    LDA #BARX : STA jx : LDA #BARY : STA jy
+    LDA mode : BNE mi_mc1
+    LDA #MSTEAL : STA mstep                  \ (out of the car: get one again)
+    RTS
+.mi_mc1
+    LDA #0 : JSR hostile : BCS mi_mc9          \ (his lot after you: not now)
+    LDA #BARX : LDY #BARY : JSR nearxy : BCS mi_mc9
+    LDA ps : JSR absa : CMP #16 : BCS mi_mc9    \ (stopped, near enough)
+    LDX marslot : CPX #NOBJ : BCS mi_mc2
+    LDA #MBOARD : STA mstep                  \ (he walks over and gets in)
+    LDX #LO(mi_m_wait) : LDY #HI(mi_m_wait) : JMP setmsg
+.mi_mcin
+    LDX marslot : CPX #NOBJ : BCS mi_mc2
+    LDA #OB_NONE : STA OTYPE,X               \ (he's in)
+.mi_mc2
+    LDA #&FF : STA marslot
+    LDA #MDRIVE : STA mstep
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(mi_m_aboard) : LDY #HI(mi_m_aboard) : JMP setmsg
+.mi_mc9
+    RTS
+
+\ step 2: to the gang's finca, no stars on you; out of the car, he's off home
+.mdrive
+    LDX #NM_GANG : JSR setname
+    LDA #MEETX : STA jx : LDA #MEETY : STA jy
+    LDA mode : BNE mi_md1
+    LDA #MSTEAL : STA mstep
+    LDA #SFX_NO : JSR sfx
+    LDX #LO(mi_m_walks) : LDY #HI(mi_m_walks) : JMP setmsg
+.mi_md1
+    LDA #MEETX : LDY #MEETY : JSR nearxy : BCC P%+5 : JMP mi_mdr9
+    LDA wanted : BEQ mi_md2
+    LDA msgt : BEQ P%+5 : JMP mi_mdr9
+    LDX #LO(mi_m_lose) : LDY #HI(mi_m_lose) : JMP setmsg
+.mi_md2
+    \ there, stopped: he gets out and walks over to them
+    LDA ps : JSR absa : CMP #16 : BCC P%+5 : JMP mi_mdr9
+    JSR freeslot : BCS mi_mdgo
+    STY marwalk
+    LDA #OB_WALKER : STA OTYPE,Y
+    LDA pxl : STA OXL,Y : LDA pxh : STA OXH,Y
+    LDA pyl : STA OYL,Y : LDA pyh : STA OYH,Y
+    LDA #0 : STA OH,Y : STA OSPD,Y : STA ODRAWN,Y : STA OFRM,Y : STA ONEED,Y : STA OTIM,Y
+    LDA #&FE : STA OPLAN,Y
+    LDA #MALIGHT : STA mstep
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(mi_m_out) : LDY #HI(mi_m_out) : JMP setmsg
+.mi_mdgo
+    \ there: the gang stand about the finca's gate (gangs87's hangouts), and
+    \ their first job for you - a parcel off the ferry, brought back here -
+    \ before the phones ring for you
+    LDX #0 : LDA #TRUSTJOB1 : JSR trustup
+    LDA #2 : STA egiver : LDA #0 : STA egang : STA esea
+    LDA #IT_PARCEL : STA eitem
+    LDA placex : STA epx : LDA placey : STA epy   \ (DOCKS: the ferry)
+    LDA #LO(MEETPAY) : STA epay : LDA #HI(MEETPAY) : STA epay+1
+    LDA #1 : STA efirst
+    JSR errgo
+    LDX #LO(mi_m_met) : LDY #HI(mi_m_met) : JMP setmsg
+.mi_mdr9
+    RTS
+
+\ A + 256 * Y onto your cash
+.paid
+    CLC : ADC money : STA money
+    TYA : ADC money+1 : STA money+1
+    BCC mi_pd1
+    LDA #&FF : STA money : STA money+1
+.mi_pd1
+    LDA #HF_MONEY : ORA hudf : STA hudf
+    RTS
+
+\ busted or wasted in the middle of his job: it's off, back to stealing a car
+.missfail
+    LDA story : CMP #1 : BNE mi_mf9
+    LDA mstep : CMP #MCHAIN0 : BCC mi_mfa
+    JMP choff
+.mi_mfa
+    CMP #MERRGET : BCC mi_mf0
+    \ an errand: the gang's first stays on (another one to fetch); others are off
+    LDA #&FF : STA eslot
+    LDA #MERRGET : STA mstep
+    LDA efirst : BNE mi_mf9
+    LDA #2 : STA story : LDA #0 : STA mstep
+    RTS
+.mi_mf0
+    CMP #MHOSP : BCS mi_mf9                  \ (Mariano's still to fetch)
+    CMP #MBOAT : BCC mi_mf1
+    LDA #2 : STA story                       \ (Neus's run: off)
+    LDA #0 : STA mstep
+    RTS
+.mi_mf1
+    LDA #MSTEAL : STA mstep
+.mi_mf9
+    RTS
+
+.mi_m_sold   EQUS "SOLD! NOW GET A CAR ", 0
+.mi_m_getcar EQUS "MARIANO: GET A CAR! ", 0
+.mi_m_pickup EQUS "NOW PICK UP MARIANO ", 0
+.mi_m_aboard EQUS "TAKE ME TO THE GANG ", 0
+.mi_m_walks  EQUS "MARIANO WALKS HOME  ", 0
+.mi_m_lose   EQUS "LOSE THE POLICIA!   ", 0
+.mi_m_met    EQUS "GANG: FETCH A PARCEL", 0
+.mi_m_wait   EQUS "MARIANO GETS IN...  ", 0
+.mi_m_out    EQUS "MARIANO GETS OUT    ", 0
+
+\ step 1b: he walks to your car and gets in (drive off, or get out, and he
+\ waits where he's got to)
+.mboard
+    LDX #NM_MAR : JSR setname
+    LDA #BARX : STA jx : LDA #BARY : STA jy
+    LDA mode : BEQ mi_mbw
+    LDA ps : JSR absa : CMP #16 : BCS mi_mbw
+    LDX marslot : CPX #NOBJ : BCS mi_mbin
+    LDA OTYPE,X : CMP #OB_WALKER : BNE mi_mbin
+    LDA pxl : STA wtxl : LDA pxh : STA wtxh
+    LDA pyl : STA wtyl : LDA pyh : STA wtyh
+    JSR dwalk : BCC mi_mb9
+.mi_mbin
+    JMP mi_mcin
+.mi_mbw
+    LDA #MCOLLECT : STA mstep
+.mi_mb9
+    RTS
+
+\ step 2b: out at the finca, he walks over to the gang; then their job
+.malight
+    LDX #NM_GANG : JSR setname
+    LDA #MEETX : STA jx : LDA #MEETY : STA jy
+    LDX marwalk : CPX #NOBJ : BCS mi_mal8
+    LDA OTYPE,X : CMP #OB_WALKER : BNE mi_mal8
+    LDA #MEETX+XMARGIN : STA wtxh : LDA #MEETY+MARGIN : STA wtyh
+    LDA #&80 : STA wtxl : STA wtyl
+    JSR dwalk : BCC mi_mb9
+.mi_mal8
+    JMP mi_mdgo
+
+\ Mariano, left standing with the gang: gone once he's out of sight
+.marbye
+    LDX marwalk : CPX #NOBJ : BCS mi_mby9
+    LDA story : CMP #1 : BNE mi_mby1
+    LDA mstep : CMP #MALIGHT : BEQ mi_mby9   \ (still walking over)
+.mi_mby1
+    LDA OTYPE,X : CMP #OB_WALKER : BNE mi_mby8
+    LDA OXH,X : SEC : SBC pxh : JSR absa : CMP #12 : BCS mi_mby7
+    LDA OYH,X : SEC : SBC pyh : JSR absa : CMP #9 : BCC mi_mby9
+.mi_mby7
+    LDA #OB_NONE : STA OTYPE,X
+.mi_mby8
+    LDA #&FF : STA marwalk
+.mi_mby9
+    RTS
+
+\ walker X a step towards (wtxh:wtxl, wtyh:wtyl), feet moving: carry set
+\ once there
+WSTEP = &14                             \ (a 13th of a square a frame: a stroll)
+.dwalk
+    STX wslot
+    LDA #0 : STA wfar
+    LDA wtxl : SEC : SBC OXL,X : STA wdl
+    LDA wtxh : SBC OXH,X : STA wdh
+    JSR wclip : STA wdx
+    LDX wslot
+    LDA OXL,X : CLC : ADC wdl : STA OXL,X
+    LDA OXH,X : ADC wdh : STA OXH,X
+    LDA wtyl : SEC : SBC OYL,X : STA wdl
+    LDA wtyh : SBC OYH,X : STA wdh
+    JSR wclip
+    ASL A : ASL A : ORA wdx : TAY
+    LDX wslot
+    LDA OYL,X : CLC : ADC wdl : STA OYL,X
+    LDA OYH,X : ADC wdh : STA OYH,X
+    LDA dwhead,Y : BMI dw1
+    STA OH,X
+.dw1
+    LDA invtick : AND #3 : BNE dw2
+    LDA OFRM,X : EOR #1 : STA OFRM,X
+.dw2
+    LDA wfar : BNE dw3
+    SEC : RTS
+.dw3
+    CLC : RTS
+.dwhead                                 \ (y way * 4 + x way: 0 none, 1 +, 2 -)
+    EQUB &FF, 0, 8, 0
+    EQUB 4, 2, 6, 0
+    EQUB 12, 14, 10, 0
+\ wdh:wdl at most WSTEP either way (wfar counts the cut ones): A = the way
+.wclip
+    LDA wdh : BMI wc_n
+    ORA wdl : BEQ wc_z
+    LDA wdh : BNE wc_pc
+    LDA wdl : CMP #WSTEP+1 : BCC wc_p
+.wc_pc
+    LDA #WSTEP : STA wdl : LDA #0 : STA wdh : INC wfar
+.wc_p
+    LDA #1 : RTS
+.wc_n
+    CMP #&FF : BNE wc_nc
+    LDA wdl : CMP #256-WSTEP : BCS wc_nn
+.wc_nc
+    LDA #256-WSTEP : STA wdl : LDA #&FF : STA wdh : INC wfar
+.wc_nn
+    LDA #2 : RTS
+.wc_z
+    LDA #0 : RTS
+
+\ ---------------------------------------------------------------------------
+\ Neus's smuggling run.  On foot beside her at the end of the long pier (no
+\ job going, her lot not against you): a boat, out to the drop off the west
+\ coast, the packages aboard (contraband: the patrols), back, and on foot to
+\ her with them.
+\ ---------------------------------------------------------------------------
+.neusq
+    JSR marbye
+    JSR okscene
+    JSR okoffer : BCS mi_nqok
+    RTS                                      \ (Pepita: the okupas' business)
+.mi_nqok
+    JSR exaviq : BCS P%+3 : RTS              \ (Xavi at Es Paraiso: a club money job)
+    JSR offerq                               \ (Mariano or the gang, when they're about: a job)
+    LDA #NEUSX : LDY #NEUSY : JSR nearxy : BCC mi_nq0
+    LDA #1 : STA neusaway
+    RTS
+.mi_nq0
+    LDA mode : BNE mi_nq9
+    LDA neusaway : BEQ mi_nq9
+    LDA #0 : STA neusaway
+    LDA #1 : JSR hostile : BCS mi_nq9
+    LDA gmet : AND #2 : BNE mi_nq1
+    LDA gmet : ORA #2 : STA gmet             \ (met the harbour family)
+    LDA #TRUSTMEET : STA trust+1
+.mi_nq1
+    JSR hcoffer : BCC mi_nq9                 \ (her family's own next mission)
+    LDA #1 : STA story
+    LDA #MBOAT : STA mstep
+    LDA #SFX_JOB : JSR sfx
+    LDX #LO(mi_m_neus) : LDY #HI(mi_m_neus) : JMP setmsg
+.mi_nq9
+    RTS
+
+.harbour
+    CMP #MBOAT : BNE mi_hb2
+    \ a boat: the arrow at the nearest moored one
+    LDX #NM_BOAT : JSR setname
+    LDA mode : BEQ mi_hb1
+    LDA pcol : CMP #BOATCOL : BNE mi_hb1
+    LDA #MSEA : STA mstep
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(mi_m_tosea) : LDY #HI(mi_m_tosea) : JMP setmsg
+.mi_hb1
+    LDA invtick : AND #15 : BNE mi_hb9
+    LDA #&FF : STA tmp2
+    LDX #NOBJ-1
+.mi_hb1a
+    LDA OTYPE,X : CMP #OB_CAR : BNE mi_hb1b
+    LDA OCOL,X : CMP #BOATCOL : BNE mi_hb1b
+    LDA OXH,X : SEC : SBC pxh : JSR absa : STA tmp
+    LDA OYH,X : SEC : SBC pyh : JSR absa : CLC : ADC tmp : BCS mi_hb1b
+    CMP tmp2 : BCS mi_hb1b
+    STA tmp2
+    LDA OXH,X : SEC : SBC #XMARGIN : STA jx
+    LDA OYH,X : SEC : SBC #MARGIN : STA jy
+.mi_hb1b
+    DEX : BNE mi_hb1a
+.mi_hb9
+    RTS
+.mi_hb2
+    CMP #MSEA : BNE mi_hb3
+    \ out to the drop: stop by it in the boat, the packages aboard
+    LDX #NM_DROP : JSR setname
+    LDA #SEAX : STA jx : LDA #SEAY : STA jy
+    LDA mode : BEQ mi_hb9
+    LDA pcol : CMP #BOATCOL : BNE mi_hb9
+    LDA #SEAX : LDY #SEAY : JSR nearxy : BCS mi_hb9
+    LDA ps : JSR absa : CMP #24 : BCS mi_hb9
+    LDA #0 : JSR invfind : BCC mi_hb2a
+    LDA msgt : BNE mi_hb9
+    LDX #LO(mi_m_noroom) : LDY #HI(mi_m_noroom) : JMP setmsg
+.mi_hb2a
+    LDA #IT_DRUGS : STA inv,X
+    LDA #MNEUS : STA mstep
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(mi_m_aboard2) : LDY #HI(mi_m_aboard2) : JMP setmsg
+.mi_hb3
+    \ back to Neus with them, on foot at the end
+    LDX #NM_NEUS : JSR setname
+    LDA #NEUSX : STA jx : LDA #NEUSY : STA jy
+    LDA #IT_DRUGS : JSR invfind : BCC mi_hb3a
+    LDA #2 : STA story : LDA #0 : STA mstep  \ (they're gone: the job's off)
+    LDA #SFX_NO : JSR sfx
+    LDX #LO(mi_m_gone) : LDY #HI(mi_m_gone) : JMP setmsg
+.mi_hb3a
+    LDA mode : BNE mi_hb3z
+    LDA #NEUSX : LDY #NEUSY : JSR nearxy : BCC mi_hb3b
+.mi_hb3z
+    RTS
+.mi_hb3b
+    LDA #IT_DRUGS : JSR invfind
+    LDA #0 : STA inv,X
+    LDA #2 : STA story : LDA #0 : STA mstep
+    LDX #1 : LDA #TRUSTJOB1 : JSR trustup
+    LDA #SFX_JOB : JSR sfx
+    LDA #LO(NEUSPAY) : LDY #HI(NEUSPAY) : JSR paid
+    LDX #LO(mi_m_npaid) : LDY #HI(mi_m_npaid) : JMP setmsg
+
+.mi_m_neus    EQUS "NEUS: TAKE A BOAT!  ", 0
+.mi_m_tosea   EQUS "OUT TO THE DROP!    ", 0
+.mi_m_noroom  EQUS "NO ROOM: DROP ONE   ", 0
+.mi_m_aboard2 EQUS "ABOARD: BACK TO NEUS", 0
+.mi_m_gone    EQUS "THE PACKAGES: LOST! ", 0
+.mi_m_npaid   EQUS "NEUS PAYS `600      ", 0
+
+\ ---------------------------------------------------------------------------
+\ Mariano run over (gangs87 sees him hurt at his bar): cred lost, he's taken
+\ to the Centre de Salut - fetch him in a car and take him home, then back to
+\ whatever you were doing
+\ ---------------------------------------------------------------------------
+.marhurt
+    LDA story : CMP #1 : BNE mi_mh1
+    LDA mstep : CMP #MHOSP : BCS mi_mh9
+.mi_mh1
+    LDA story : STA rstory : LDA mstep : STA rstep
+    LDA #1 : STA story : LDA #MHOSP : STA mstep
+    LDA #20 : JMP blosecred
+.mi_mh9
+    RTS
+
+.hosp
+    CMP #MHOSP : BNE mi_ho2
+    LDX #NM_HOSP : JSR setname
+    LDX #HOSPITAL : LDA placex,X : STA jx : LDA placey,X : STA jy
+    LDA mode : BEQ mi_ho9
+    LDA jx : LDY jy : JSR nearxy : BCS mi_ho9
+    LDA ps : JSR absa : CMP #16 : BCS mi_ho9
+    LDA #MHOME : STA mstep
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(mi_m_hosp) : LDY #HI(mi_m_hosp) : JMP setmsg
+.mi_ho2
+    \ home to his bar; out of the car on the way, he walks the rest
+    LDX #NM_MAR : JSR setname
+    LDA #BARX : STA jx : LDA #BARY : STA jy
+    LDA mode : BEQ mi_hodone
+    LDA #BARX : LDY #BARY : JSR nearxy : BCS mi_ho9
+    LDA ps : JSR absa : CMP #16 : BCS mi_ho9
+    LDX #0 : LDA #10 : JSR trustup           \ (grateful: his lot calm down)
+    LDA #1 : STA ghost
+    LDA #SFX_JOB : JSR sfx
+    LDX #LO(mi_m_grac) : LDY #HI(mi_m_grac) : JSR setmsg
+.mi_hodone
+    LDA rstory : STA story : LDA rstep : STA mstep
+.mi_ho9
+    RTS
+.mi_m_hosp EQUS "MARIANO: HOME, NOW! ", 0
+.mi_m_grac EQUS "MARIANO: GRACIAS!   ", 0
+
+\ ---------------------------------------------------------------------------
+\ Errands: fetch something and bring it back to whoever wants it.  It's
+\ either lying on the ground somewhere (it appears when you're near: walk
+\ over it) or out at sea (stop by in a boat).  Then on foot to them with it.
+\ The gang's first (efirst) opens the phones; Mariano and the gang, when
+\ they're about, give more - somewhere in town or the farmland, or a boat
+\ run for the gang.
+\ ---------------------------------------------------------------------------
+efirst = &1085                          \ 1: the gang's first errand (the phones after it)
+errx   = &1086 : erry = &1087           \ (scratch: the giver's square)
+.egx EQUB BARX, MEETX+1, MEETX+1, MEETX+1, NEUSX     \ each hangout's square
+.egy EQUB BARY, MEETY-1, MEETY, MEETY+1, NEUSY
+.egname EQUB NM_MAR, NM_GANG, NM_GANG, NM_GANG, NM_NEUS
+\ start it: story 1, the arrow at the thing
+.errgo
+    LDA #1 : STA story
+    LDA #MERRGET : STA mstep
+    LDA #&FF : STA eslot
+    LDA #0 : STA eaway
+    LDA #SFX_JOB : JMP sfx
+
+\ every 2 frames or so, no job going (from neusq): someone about with work?
+.offerq
+    LDX #0 : JSR ofnear : BCC of1
+    LDX #2 : JSR ofnear : BCC of1
+    LDA #1 : STA eaway                       \ (away from them both)
+    RTS
+.of1
+    \ X: the hangout you're beside, on foot - standing there, not against you
+    LDA eaway : BEQ of9
+    LDA mode : BNE of9
+    LDY gslot,X : CPY #NOBJ : BCS of9
+    LDA OTYPE,Y : CMP #OB_WALKER : BNE of9
+    LDA OPLAN,Y : CMP #&FE : BNE of9
+    STX tmp4
+    LDA #0 : JSR hostile : BCS of9
+    LDA tmp4 : BNE of2
+    \ Mariano: his own next mission, once he trusts you enough
+    LDX mchain : CPX #4 : BCS of2
+    LDA trust : CMP chtrust,X : BCC of2
+    JMP chstart
+.of2
+    LDA tmp4 : JMP newerr
+.of9
+    RTS
+\ beside hangout X's square?  carry clear if so (keeps X)
+.ofnear
+    LDA egx,X : STA errx : LDA egy,X : STA erry
+    LDA errx : SEC : SBC ptx : JSR absa : CMP #2 : BCS ofn9
+    LDA erry : SEC : SBC pty : JSR absa : CMP #2
+.ofn9
+    RTS
+
+\ a new errand for hangout A: somewhere at least 40 squares off (by land),
+\ or (the gang, one time in two) a boat run out to sea
+.newerr
+    STA egiver
+    LDA #0 : STA egang : STA esea : STA efirst
+    TAX : LDA egx,X : STA errx : LDA egy,X : STA erry
+    JSR drnd : AND #1 : STA tmp2
+    LDA egiver : CMP #2 : BNE ne1
+    LDA tmp2 : BEQ ne1
+    \ a boat run: one of two drops at sea; the packages are contraband
+    LDA #1 : STA esea
+    LDA #IT_DRUGS : STA eitem
+    JSR drnd : AND #1 : TAX
+    LDA seadx,X : STA epx : LDA seady,X : STA epy
+    JMP ne3
+.ne1
+    \ on land: a parcel, or stolen goods (contraband), at a place well away
+    LDA #IT_PARCEL : LDX tmp2 : BEQ ne1a : LDA #IT_GOODS
+.ne1a
+    STA eitem
+    LDA #16 : STA tmp3
+.ne2
+    JSR drnd : AND #31 : CMP #NPLACES : BCS ne2
+    TAX
+    LDA placex,X : STA epx : LDA placey,X : STA epy
+    JSR edist : CMP #40 : BCS ne3
+    DEC tmp3 : BNE ne2
+.ne3
+    \ the pay: 200 + 4 a square from them
+    JSR edist : STA tmp
+    LDA #0 : STA tmp2
+    ASL tmp : ROL tmp2 : ASL tmp : ROL tmp2
+    LDA tmp : CLC : ADC #200 : STA epay
+    LDA tmp2 : ADC #0 : STA epay+1
+    JSR errgo
+    LDX #LO(m_ejob) : LDY #HI(m_ejob)
+    LDA esea : BEQ ne4
+    LDX #LO(m_eboat) : LDY #HI(m_eboat)
+.ne4
+    JMP setmsg
+.seadx EQUB SEAX, 30
+.seady EQUB SEAY, 108+NORTHY
+\ how far the thing is from whoever wants it (|dx| + |dy|, at most 255)
+.edist
+    LDA epx : SEC : SBC errx : JSR absa : STA tmp4
+    LDA epy : SEC : SBC erry : JSR absa : CLC : ADC tmp4
+    BCC ed9 : LDA #255
+.ed9
+    RTS
+.drnd
+    LDA rndl : ASL A : ROL rndh : BCC dr1
+    EOR #&2D
+.dr1
+    STA rndl
+    EOR rndh
+    RTS
+
+\ every frame while one's on
+.errand
+    CMP #MERRGET : BEQ er0
+    JMP erback
+.er0
+    LDX #NM_GET : LDA esea : BEQ P%+4 : LDX #NM_DROP
+    JSR setname
+    LDA epx : STA jx : LDA epy : STA jy
+    LDA esea : BEQ er0a
+    JMP ersea
+.er0a
+    \ on the ground: is it lying there (put it there once you're near)?
+    LDX eslot : CPX #NOBJ : BCS ersp
+    LDA OTYPE,X : CMP #OB_ITEM : BEQ er9
+    \ gone from there: in your hands?  Then back with it
+    LDA eitem : JSR invfind : BCS ersp0
+    JMP ergot
+.ersp0
+    LDA #&FF : STA eslot                     \ (it's gone: another one there)
+.ersp
+    LDA epx : SEC : SBC ptx : JSR absa : CMP #10 : BCS er9
+    LDA epy : SEC : SBC pty : JSR absa : CMP #10 : BCS er9
+    JSR freeslot : BCS er9
+    STY eslot
+    LDA eitem : STA OH,Y
+    LDA #OB_ITEM : STA OTYPE,Y
+    LDA #ITEMCOL : STA OCOL,Y
+    LDA epx : CLC : ADC #XMARGIN : STA OXH,Y
+    LDA epy : CLC : ADC #MARGIN : STA OYH,Y
+    LDA #&80 : STA OXL,Y : STA OYL,Y
+    LDA #0 : STA ODRAWN,Y : STA ONEED,Y : STA OFRM,Y : STA OSPD,Y : STA OTIM,Y : STA OSTUCK,Y
+    LDA #&FF : STA OPLAN,Y
+.er9
+    RTS
+.ersea
+    \ at sea: stop by it in a boat
+    LDA mode : BEQ er9
+    LDA pcol : CMP #BOATCOL : BNE er9
+    LDA epx : LDY epy : JSR nearxy : BCS er9
+    LDA ps : JSR absa : CMP #24 : BCS er9
+    LDA #0 : JSR invfind : BCC ers1
+    LDA msgt : BNE er9
+    LDX #LO(mi_m_noroom) : LDY #HI(mi_m_noroom) : JMP setmsg
+.ers1
+    LDA eitem : STA inv,X
+.ergot
+    LDA #MERRBACK : STA mstep
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(m_egot) : LDY #HI(m_egot) : JMP setmsg
+
+\ back to them with it, on foot at the end
+.erback
+    LDX egiver : LDA egname,X : TAX : JSR setname
+    LDX egiver : LDA egx,X : STA jx : LDA egy,X : STA jy
+    LDA eitem : JSR invfind : BCC eb1
+    \ lost it: back for another
+    LDA #MERRGET : STA mstep : LDA #&FF : STA eslot
+    LDA #SFX_NO : JSR sfx
+    LDX #LO(m_elost) : LDY #HI(m_elost) : JMP setmsg
+.eb1
+    LDA mode : BNE eb9
+    LDA jx : LDY jy : JSR nearxy : BCS eb9
+    LDA eitem : JSR invfind
+    LDA #0 : STA inv,X
+    LDA #2 : STA story : LDA #0 : STA mstep : STA eaway
+    LDX egang : LDA #TRUSTJOB : JSR trustup
+    LDA epay : LDY epay+1 : JSR paid
+    LDA epay : STA tmp : LDA epay+1 : STA tmp2
+    LDA #SFX_JOB : JSR sfx
+    LDX #LO(m_epaid) : LDY #HI(m_epaid)
+    LDA efirst : BEQ eb2
+    LDA #0 : STA efirst
+    LDX #LO(m_ephone) : LDY #HI(m_ephone)
+.eb2
+    JMP costmsg
+.eb9
+    RTS
+.m_ejob  EQUS "A JOB: GO FETCH IT! ", 0
+.m_eboat EQUS "A BOAT RUN: FETCH IT", 0
+.m_egot  EQUS "GOT IT: TAKE IT BACK", 0
+.m_elost EQUS "LOST IT: GET ANOTHER", 0
+.m_epaid EQUS "GOOD WORK. PAID `", 0
+.m_ephone EQUS "PHONES ON. PAID `", 0
+
+\ ---------------------------------------------------------------------------
+\ Mariano's own missions (when he trusts you enough - chtrust - and he's
+\ about at his bar, he gives the next one instead of an errand):
+\  1 ON THE DOOR: three troublemakers outside a West End bar - all down
+\    within the minute, before the Policia arrive
+\  2 FLYERS: five drops round the West End on a motorbike, against the clock
+\  3 THE RIVAL BAR: the crowbar in hand at the bar the club money bought -
+\    smash the till, bring the takings back (the police on you)
+\  4 HIS MERC: lifted, parked out by the factory, locked - bring it back
+\    with no stars on you and barely a scratch
+\ ---------------------------------------------------------------------------
+BRAWLX = 34 : BRAWLY = 69+NORTHY               \ the bar door with the trouble
+RIVALX = 37 : RIVALY = 72+NORTHY               \ the bar the club money just bought
+FACTORY = 13                            \ (the places' order: gendata87)
+.chtrust EQUB 60, 70, 80, 90              \ (test 32: was 60 65 75 85 - a job for another gang costs 5)
+.chstep  EQUB MDOOR, MFLY, MBAR, MMERC
+.chtime  EQUB 60, 90, 0, 0
+.chpayl  EQUB LO(400), LO(500), LO(600), LO(1000)
+.chpayh  EQUB HI(400), HI(500), HI(600), HI(1000)
+.flyx    EQUB 30, 41, 41, 30, 37
+.flyy    EQUB 65+NORTHY, 65+NORTHY, 76+NORTHY, 76+NORTHY, 72+NORTHY
+.chmsgl  EQUB LO(mc_m_door), LO(mc_m_fly), LO(mc_m_bar), LO(mc_m_merc)
+.chmsgh  EQUB HI(mc_m_door), HI(mc_m_fly), HI(mc_m_bar), HI(mc_m_merc)
+
+.chstart
+    LDX mchain
+    LDA chstep,X : STA mstep
+    LDA chtime,X : STA mtim
+    LDA #0 : STA msub : STA mcnt : STA eaway
+    LDA #&FF : STA mslot : STA mslot+1 : STA mslot+2
+    LDA #1 : STA story
+    LDA #SFX_JOB : JSR sfx
+    LDX mchain : LDA chmsgl,X : PHA : LDA chmsgh,X : TAY : PLA : TAX
+    JMP setmsg
+
+\ off (out of time, busted, the car lost): try again when he's about
+.choff
+    LDA #2 : STA story : LDA #0 : STA mstep : STA mtim
+    JSR clockoff
+    RTS
+.chfail
+    JSR choff
+    LDA #SFX_NO : JSR sfx
+    LDX #LO(mc_m_chfail) : LDY #HI(mc_m_chfail) : JMP setmsg
+\ done: paid, trusted, the next one
+.chdone
+    LDX mchain
+    LDA chpayl,X : STA tmp : LDA chpayh,X : STA tmp2
+    LDA tmp : LDY tmp2 : JSR paid
+    LDX #0 : LDA #10 : JSR trustup
+    LDX #0 : JSR rivals                      \ (test 32: the others a little cooler)
+    INC mchain
+    JSR choff
+    LDA #SFX_JOB : JSR sfx
+    LDX #LO(mc_m_chdone) : LDY #HI(mc_m_chdone)
+    LDA mchain : CMP #4 : BNE mc_chd1
+    LDX #LO(mc_m_chall) : LDY #HI(mc_m_chall)
+.mc_chd1
+    JMP costmsg
+
+\ the clock (seconds at panel columns 13-14): carry set when it runs out
+.clock
+    LDA mtim : BEQ mc_clk8
+    INC msub : LDA msub : CMP #25 : BCC mc_clk8
+    LDA #0 : STA msub
+    DEC mtim : BEQ mc_clk9
+    LDA msgt : BNE mc_clk8                   \ (a message on the line: not over it)
+    LDA #1 : STA prow : LDA #13 : STA pcolx
+    LDA #3 : LDX mtim : CPX #10 : BCS P%+4 : LDA #1
+    STA pcolr                                \ (white; red under 10)
+    LDA mtim : LDX #'0'-1
+.mc_clk1
+    INX : SEC : SBC #10 : BCS mc_clk1
+    ADC #10 : PHA
+    TXA : JSR bpch
+    PLA : ORA #'0' : JSR bpch
+.mc_clk8
+    CLC : RTS
+.mc_clk9
+    SEC : RTS
+.clockoff
+    LDA #1 : STA prow : LDA #13 : STA pcolx : LDA #3 : STA pcolr
+    LDA #' ' : JSR bpch : LDA #' ' : JMP bpch
+
+.chain
+    CMP #MCL0 : BCC mc_chk
+    JMP eclub                                \ (the club money's: bank E)
+.mc_chk
+    CMP #MOKCALL : BCC mc_ch0
+    JMP okchain                              \ (the okupas: okupa87)
+.mc_ch0
+    CMP #MHCH0 : BCC mc_ch1
+    JMP hchainx                              \ (the harbour family's: harbour87)
+.mc_ch1
+    CMP #MDOOR : BNE mc_ch2
+    JMP chdoor
+.mc_ch2
+    CMP #MFLY : BNE mc_ch3
+    JMP chfly
+.mc_ch3
+    CMP #MBAR : BNE mc_ch4
+    JMP chbar
+.mc_ch4
+    CMP #MBARBACK : BNE mc_ch5
+    JMP chbarback
+.mc_ch5
+    CMP #MMERC : BNE mc_ch6
+    JMP chmerc
+.mc_ch6
+    JMP chmercback
+
+\ 1: the door
+.chdoor
+    LDX #NM_DOOR : JSR setname
+    LDA #BRAWLX : STA jx : LDA #BRAWLY : STA jy
+    JSR clock : BCC mc_cd0
+    LDA #1 : STA tmp : JSR chstars
+    JMP chfail
+.mc_cd0
+    \ the three of them, put there when you're near
+    LDA mslot : CMP #&FF : BNE mc_cd2
+    LDA #BRAWLX : SEC : SBC ptx : JSR absa : CMP #10 : BCS mc_cd9
+    LDA #BRAWLY : SEC : SBC pty : JSR absa : CMP #10 : BCS mc_cd9
+    LDX #2
+.mc_cd1
+    STX mcnt
+    JSR freeslot : BCS mc_cd9
+    LDX mcnt : TYA : STA mslot,X
+    LDA #BRAWLX : CLC : ADC bdx,X : TAX : LDA #BRAWLY : JSR dstand
+    JSR dthug
+    LDX mcnt : DEX : BPL mc_cd1
+    LDA #0 : STA mcnt
+.mc_cd9
+    RTS
+.mc_cd2
+    \ all down (flat, run off, or gone)?
+    LDX #2
+.mc_cd3
+    LDY mslot,X
+    LDA OTYPE,Y : CMP #OB_THUG : BNE mc_cd4
+    LDA ODMG,Y : BPL mc_cd9                     \ (one still fighting)
+.mc_cd4
+    DEX : BPL mc_cd3
+    JMP chback
+.bdx EQUB 0, 1, 255
+
+\ back to Mariano for the pay (on foot, beside him)
+.chback
+    LDA #MBARBACK : STA mstep                \ (the same step as the bar's: to him)
+    LDA #0 : STA mtim : JSR clockoff
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(mc_m_chback) : LDY #HI(mc_m_chback) : JMP setmsg
+
+\ 2: the flyers
+.chfly
+    LDX #NM_FLY : JSR setname
+    LDX mcnt : LDA flyx,X : STA jx : LDA flyy,X : STA jy
+    JSR clock : BCC mc_cf0
+    JMP chfail
+.mc_cf0
+    LDA mode : BEQ mc_cf9
+    LDA pcol : CMP #BIKECOL : BEQ mc_cf1
+    LDA msgt : BNE mc_cf9
+    LDX #LO(mc_m_bike) : LDY #HI(mc_m_bike) : JMP setmsg
+.mc_cf1
+    LDA jx : LDY jy : JSR nearxy : BCS mc_cf9
+    LDA #SFX_BEEP : JSR sfx
+    INC mcnt : LDA mcnt : CMP #5 : BCC mc_cf9
+    JMP chback
+.mc_cf9
+    RTS
+
+\ 3: the rival bar - the crowbar in hand, on foot at its door
+.chbar
+    LDX #NM_BAR : JSR setname
+    \ (test 32) the crowbar taken off you in a bust: Mariano has another
+    LDA mode : BNE mc_cbm
+    LDA #BARX : LDY #BARY : JSR nearxy : BCS mc_cbm
+    LDA #IT_CROWBAR : JSR invfind : BCC mc_cbm
+    LDA #0 : JSR invfind : BCS mc_cbm
+    LDA #IT_CROWBAR : STA inv,X
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(mc_m_newbar) : LDY #HI(mc_m_newbar) : JMP setmsg
+.mc_cbm
+    LDA #RIVALX : STA jx : LDA #RIVALY : STA jy
+    LDA mode : BNE mc_cb9
+    LDA #RIVALX : LDY #RIVALY : JSR nearxy : BCS mc_cb9
+    LDA wield : BNE mc_cb1
+    LDA msgt : BNE mc_cb9
+    LDA #IT_CROWBAR : JSR invfind : BCS mc_cb0
+    LDX #LO(mc_m_needbar) : LDY #HI(mc_m_needbar) : JMP setmsg
+.mc_cb0
+    LDX #LO(mc_m_nobar) : LDY #HI(mc_m_nobar) : JMP setmsg
+.mc_cb1
+    LDA #0 : JSR invfind : BCC mc_cb2
+    LDA msgt : BNE mc_cb9
+    LDX #LO(mi_m_noroom) : LDY #HI(mi_m_noroom) : JMP setmsg
+.mc_cb2
+    LDA #IT_GOODS : STA inv,X
+    LDA #2 : STA tmp : JSR chstars
+    LDA trust+2 : SEC : SBC #20 : BCS P%+4 : LDA #0
+    STA trust+2                              \ (the club money won't like it)
+    LDA #NFX_THUD : JSR dnfx
+    LDA #MBARBACK : STA mstep
+    LDX #LO(mc_m_smashed) : LDY #HI(mc_m_smashed) : JMP setmsg
+.mc_cb9
+    RTS
+\ back to him: on foot beside him (with the takings, for the bar)
+.chbarback
+    LDX #NM_MAR : JSR setname
+    LDA #BARX : STA jx : LDA #BARY : STA jy
+    LDA mchain : CMP #2 : BNE mc_cbb1
+    LDA #IT_GOODS : JSR invfind : BCC mc_cbb1
+    JMP chfail                               \ (the takings lost)
+.mc_cbb1
+    LDA mode : BNE mc_cb9
+    LDA #BARX : LDY #BARY : JSR nearxy : BCS mc_cb9
+    LDA mchain : CMP #2 : BNE mc_cbb2
+    LDA #IT_GOODS : JSR invfind
+    LDA #0 : STA inv,X
+.mc_cbb2
+    JMP chdone
+
+\ 4: his Merc - parked out by the factory, locked
+.chmerc
+    LDX #NM_MERC : JSR setname
+    LDX #FACTORY : LDA placex,X : STA jx : LDA placey,X : STA jy
+    LDA mslot : CMP #&FF : BNE mc_cm2
+    LDA jx : SEC : SBC ptx : JSR absa : CMP #14 : BCC P%+5 : JMP mc_cm9
+    LDA jy : SEC : SBC pty : JSR absa : CMP #14 : BCS mc_cm9
+    JSR freeslot : BCS mc_cm9
+    STY mslot
+    LDA #OB_CAR : STA OTYPE,Y
+    LDA jx : CLC : ADC #XMARGIN : STA OXH,Y
+    LDA jy : CLC : ADC #MARGIN : STA OYH,Y
+    LDA #&80 : STA OXL,Y : STA OYL,Y
+    LDA #0 : STA OH,Y : STA ODMG,Y : STA ODRAWN,Y : STA OFRM,Y : STA OSPD,Y : STA OABT,Y : STA OHOME,Y
+    LDA #1 : STA OCOL,Y : STA ONEED,Y : STA OLOCK,Y   \ (a red one, locked)
+    LDX #LO(mc_m_mercis) : LDY #HI(mc_m_mercis) : JMP setmsg   \ (test 32: there it is)
+.mc_cm2
+    \ in it?  (bank A notes the car you get into)
+    LDA mode : BEQ mc_cm3
+    LDA lastcar : CMP mslot : BNE mc_cm9
+    LDA #MMERCBACK : STA mstep
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(mc_m_gotmerc) : LDY #HI(mc_m_gotmerc) : JMP setmsg
+.mc_cm3
+    LDY mslot : LDA OTYPE,Y : CMP #OB_CAR : BEQ mc_cm9
+    JMP chfail                               \ (wrecked, or gone)
+.mc_cm9
+    RTS
+\ home with it: no stars, barely a scratch
+.chmercback
+    LDX #NM_MAR : JSR setname
+    LDA #BARX : STA jx : LDA #BARY : STA jy
+    LDA mode : BNE mc_cmb1
+    \ out of it: still his Merc, parked?
+    LDY lastcar : LDA OTYPE,Y : CMP #OB_CAR : BNE mc_cmb0
+    STY mslot : LDA #MMERC : STA mstep
+    RTS
+.mc_cmb0
+    JMP chfail
+.mc_cmb1
+    LDA #BARX : LDY #BARY : JSR nearxy : BCS mc_cm9
+    LDA ps : JSR absa : CMP #16 : BCS mc_cm9
+    LDA wanted : BEQ mc_cmb2
+    LDA msgt : BNE mc_cm9
+    LDX #LO(mi_m_lose) : LDY #HI(mi_m_lose) : JMP setmsg
+.mc_cmb2
+    LDA pdmg : CMP #4 : BCC mc_cmb3
+    LDX #LO(mc_m_dented) : LDY #HI(mc_m_dented) : JSR setmsg
+    JMP chfail
+.mc_cmb3
+    JMP chdone
+
+\ at least tmp stars
+.chstars
+    LDA wanted : CMP tmp : BCS mc_chs9
+    JSR dmorewanted : JMP chstars
+.mc_chs9
+    LDA #HF_RANK : ORA hudf : STA hudf
+    RTS
+\ somebody standing at X, A (Y the slot) - a fighter, fists up
+.dstand
+    CLC : ADC #MARGIN : STA OYH,Y
+    TXA : CLC : ADC #XMARGIN : STA OXH,Y
+    LDA #&80 : STA OXL,Y : STA OYL,Y
+    LDA #0 : STA OH,Y : STA ODRAWN,Y : STA OFRM,Y : STA ONEED,Y
+    RTS
+.dthug
+    LDA #OB_THUG : STA OTYPE,Y
+    LDA #250 : STA OTIM,Y
+    LDA #&40 : STA ODMG,Y
+    LDA #0 : STA OSPD,Y : STA OKEYS,Y : STA ORV,Y : STA OSTUCK,Y
+    LDA #&FF : STA OLINK,Y : STA OPLAN,Y
+    RTS
+
+.mc_m_door    EQUS "TROUBLE ON THE DOOR!", 0
+.mc_m_fly     EQUS "FLYERS: 5, ON A BIKE", 0
+.mc_m_bar     EQUS "SMASH THE RIVAL TILL", 0
+.mc_m_merc    EQUS "THEY LIFTED MY MERC!", 0
+.mc_m_mercis  EQUS "MERC'S HERE: GET IN!", 0
+.mc_m_chfail  EQUS "MARIANO: NOT GOOD!  ", 0
+.mc_m_chdone  EQUS "MARIANO PAYS `", 0
+.mc_m_chall   EQUS "XAVI AT PARAISO `", 0
+.mc_m_chback  EQUS "DONE: BACK TO HIM   ", 0
+.mc_m_bike    EQUS "GET A MOTORBIKE!    ", 0
+.mc_m_needbar EQUS "NEED CROWBAR IN HAND", 0
+.mc_m_nobar   EQUS "NO CROWBAR: MARIANO ", 0
+.mc_m_newbar  EQUS "MARIANO: NEW CROWBAR", 0
+.mc_m_smashed EQUS "SMASHED IT: RUN!    ", 0
+.mc_m_gotmerc EQUS "HIS MERC: HOME, SAFE", 0
+.mc_m_dented  EQUS "YOU DENTED HIS MERC!", 0
+
+\ (test 32) a job done for gang X: the other gangs you know a little cooler -
+\ 5 off each, but never enough to turn them against you
+.rivals
+    STX tmp4
+    LDY #2
+.rv1
+    CPY tmp4 : BEQ rv2
+    LDA gmet : AND rvbit,Y : BEQ rv2
+    LDA trust,Y : SEC : SBC #5 : CMP #TRUSTLOW+5 : BCC rv2
+    STA trust,Y
+.rv2
+    DEY : BPL rv1
+    RTS
+.rvbit EQUB 1, 2, 4

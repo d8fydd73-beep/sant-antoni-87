@@ -1,0 +1,310 @@
+\ ===========================================================================
+\ VICE87 - the taxi (bank B).  A black cab waits on the rank by the STATION.
+\ Driving it with no other job and no police after you, fares wave at you
+\ from a street corner nearby.  Pull up beside one, they get in and say
+\ where; get them there fast.  Seconds to spare are a tip; damage comes off.
+\ ===========================================================================
+.taxi
+    LDA mode : BEQ tax0
+    LDA pcol : CMP #TAXICOL : BEQ tax1
+.tax0
+    LDA #0 : STA taxin : STA taxt
+    \ out of the cab on a fare: it's lost
+    LDA jstate : BEQ tax9
+    LDA job : CMP #TAXIJOB : BNE tax9
+    JSR endjob
+    LDX #LO(m_farelost) : LDY #HI(m_farelost) : JMP setmsg
+.tax9
+    RTS
+.tax1
+    LDA taxin : BNE tax2
+    INC taxin
+    LDA jstate : BNE tax2                    \ (a job's message matters more)
+    LDX #LO(m_cab) : LDY #HI(m_cab)
+    LDA toff : BEQ tax1a
+    LDX #LO(m_offduty) : LDY #HI(m_offduty)  \ (five fares done: another job first)
+.tax1a
+    JSR setmsg
+.tax2
+    LDA jstate : ORA wanted : ORA toff : BEQ tax3
+    LDA #0 : STA taxt
+    RTS
+.tax3
+    LDA taxt : CMP #75 : BCS tax4            \ (3 seconds, then a fare as soon as
+    INC taxt                                 \  there's a corner for one)
+    RTS
+.tax4
+    JSR farespot : BCS tax9
+    LDA #0 : STA taxt
+    LDY fslot : STY fareobj
+    LDA #OB_FARE : STA OTYPE,Y
+    LDA gx : CLC : ADC #XMARGIN : STA OXH,Y : LDA #&80 : STA OXL,Y
+    LDA gy : CLC : ADC #MARGIN : STA OYH,Y : LDA #&80 : STA OYL,Y
+    LDA #4 : STA OH,Y
+    LDA #0 : STA OSPD,Y : STA ODRAWN,Y : STA OFRM,Y : STA ONEED,Y
+    LDA #TAXIJOB : STA job
+    LDA #40 : STA jtime : LDA #0 : STA jsub
+    LDA #1 : STA tmp3
+    LDA gx : LDY gy : JSR settxy
+    LDA #HF_TIME : ORA hudf : STA hudf
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(m_fare) : LDY #HI(m_fare) : JMP setmsg
+
+\ Sant Antoni: a kerb from the table, 10-40 squares away (by the map, not a
+\ grid of blocks), with a free slot for the fare: gx, gy and fslot.  Carry
+\ set: not this time (another kerb is tried next frame).
+.farespot
+    JSR freeslot : BCS fsp9
+    STY fslot
+    JSR rnd : CMP #NKERBS : BCS fsp9
+    TAX
+    LDA kerbx,X : STA gx : SEC : SBC ptx : JSR absa : STA tmp
+    LDA kerby,X : STA gy : SEC : SBC pty : JSR absa : CLC : ADC tmp
+    BCS fsp9
+    CMP #10 : BCC fsp9 : CMP #41 : BCS fsp9
+    JSR gettile : CMP #T_PAVE : BNE fsp9
+    CLC : RTS
+.fsp9
+    SEC : RTS
+
+\ ---- a fare, each frame (from jobs) ----
+.farejob
+    LDA jstate : CMP #1 : BEQ P%+5 : JMP fj5
+    \ waving at the kerb
+    LDX fareobj : LDA OTYPE,X : CMP #OB_FARE : BEQ fj1
+    JMP endjob
+.fj1
+    LDA vcount : AND #30 : BNE fj2
+    LDA OFRM,X : EOR #1 : STA OFRM,X
+.fj2
+    JSR walkin : BCC fjin
+    RTS
+.fjin
+    \ in they get: where to?
+    JSR faredest
+    \ the fare: £3 a square (short trips pay less, up to 80); the time:
+    \ 15 seconds + 5 for every 8 squares (Sant Antoni's streets wind)
+    LDA tmp : CMP #120 : BCC fj3 : LDA #120
+.fj3
+    STA tmp4
+    LSR A : LSR A : LSR A : STA tmp2           \ d/8
+    ASL A : ASL A : ADC tmp2 : ADC #15 : STA jtime
+    LDA tmp4 : CMP #80 : BCC fj3b : LDA #80
+.fj3b
+    STA tmp
+    ASL A : CLC : ADC tmp : STA fare
+    LDA #0 : STA fscare
+    LDA #0 : STA jsub
+    LDA pdmg : STA fdmg
+    LDA #HF_TIME : ORA hudf : STA hudf
+    LDA #SFX_BEEP : JSR sfx
+    LDA fdest : LDY #2 : JSR settarget
+    LDA fdest : LDX #LO(m_taxito) : LDY #HI(m_taxito) : JMP placemsg
+.fj9
+    RTS
+.fj5
+    \ a passenger: the police after you, and they're off
+    LDA wanted : BEQ fj5a
+    JSR endjob
+    LDX #LO(m_fled) : LDY #HI(m_fled) : JMP setmsg
+.fj5a
+    \ bad driving frightens them: a warning, then they want out
+    LDA pdmg : SEC : SBC fdmg : BCC fj5c
+    LDY fscare : CPY #2 : BCS fj5d
+    CMP #6 : BCS fj5b
+    LDY lasthit : CPY #64 : BCS fj5b         \ (or one really big smash)
+    CMP #3 : BCC fj5c
+    LDY fscare : BNE fj5c
+    INC fscare
+    LDX #LO(m_careful) : LDY #HI(m_careful) : JMP setmsg
+.fj5b
+    LDA #2 : STA fscare
+    LDA #SFX_NO : JSR sfx
+    LDX #LO(m_letout) : LDY #HI(m_letout) : JMP setmsg
+.fj5d
+    \ wanting out: the moment you stop, they're off without paying (unless
+    \ you've stopped where they were going)
+    LDA ps : JSR absa : CMP #8 : BCS fj5c
+    LDA ptx : CMP jx : BNE fj5e
+    LDA pty : CMP jy : BEQ fj6
+.fj5e
+    JSR runoff
+    JSR endjob
+    LDX #LO(m_ranoff) : LDY #HI(m_ranoff) : JMP setmsg
+.fj5c
+.fj6
+    \ stopped on the square?
+    LDA ptx : CMP jx : BNE fj9
+    LDA pty : CMP jy : BEQ P%+5 : JMP fj9
+    LDA ps : JSR absa : CMP #8 : BCC P%+5 : JMP fj9
+    \ paid: the fare, a pound for every second to spare, less £2 a point of damage
+    LDA fare : CLC : ADC jtime : STA tmp
+    LDA #0 : ADC #0 : STA tmp2
+    LDA pdmg : SEC : SBC fdmg : BCC fj7 : BEQ fj7
+    ASL A : STA tmp4
+    LDA tmp : SEC : SBC tmp4 : STA tmp : LDA tmp2 : SBC #0 : STA tmp2
+    BCS fj7
+    LDA #0 : STA tmp2                        \ (always something)
+.fj7
+    LDA tmp2 : BNE fj8
+    LDA tmp : CMP #5 : BCS fj8
+    LDA #5 : STA tmp
+.fj8
+    LDA money : CLC : ADC tmp : STA money
+    LDA money+1 : ADC tmp2 : STA money+1
+    LDA #HF_MONEY : ORA hudf : STA hudf
+    LDA #SFX_JOB : JSR sfx
+    LDX #LO(m_paid) : LDY #HI(m_paid)
+    INC tfares : LDA tfares : CMP #5 : BCC fj8a
+    LDA #0 : STA tfares                      \ the shift's over: off duty till
+    LDA #1 : STA toff                        \  you've done another job
+    LDX #LO(m_shift) : LDY #HI(m_shift)
+.fj8a
+    JSR costmsg
+    JSR endjob
+    LDA #0 : STA taxt                        \ (another fare soon)
+    LDA #2 : JMP addcred                     \ (a promotion's message wins)
+
+\ |A:dl| (from absdl) under a tile and a half?  Carry clear = yes.
+\ person X walks to the car if it's stopped near them; carry clear when
+\ they're in (and gone: fareobj &FF)
+.walkin
+    \ pulled up near them and stopped?  They walk over to the cab
+    LDA ps : JSR absa : CMP #8 : BCC P%+5 : JMP wkno
+    LDA pxl : SEC : SBC OXL,X : STA fdx : LDA pxh : SBC OXH,X : STA fdx+1
+    STA tmp : LDA fdx : STA dl : LDA tmp : JSR absdl : JSR near2 : BCC P%+5 : JMP wkno
+    LDA pyl : SEC : SBC OYL,X : STA fdy : LDA pyh : SBC OYH,X : STA fdy+1
+    STA tmp : LDA fdy : STA dl : LDA tmp : JSR absdl : JSR near2 : BCC P%+5 : JMP wkno
+    \ at the door?
+    LDA fdx : STA dl : LDA fdx+1 : JSR absdl : BNE fjw
+    LDA dl : CMP #&70 : BCS fjw
+    LDA fdy : STA dl : LDA fdy+1 : JSR absdl : BNE fjw
+    LDA dl : CMP #&70 : BCS fjw
+    LDA #OB_NONE : STA OTYPE,X
+    LDA #&FF : STA fareobj
+    CLC : RTS
+.fjw
+    \ a step towards it (and the way they face)
+    LDA #0 : STA tmp3
+    LDA fdx+1 : ORA fdx : BEQ fw2
+    LDA fdx+1 : BMI fw1
+    LDA OXL,X : CLC : ADC #16 : STA OXL,X : BCC P%+5 : INC OXH,X
+    LDA #1 : STA tmp3 : JMP fw2
+.fw1
+    LDA OXL,X : SEC : SBC #16 : STA OXL,X : BCS P%+5 : DEC OXH,X
+    LDA #2 : STA tmp3
+.fw2
+    LDA fdy+1 : ORA fdy : BEQ fw4
+    LDA fdy+1 : BMI fw3
+    LDA OYL,X : CLC : ADC #16 : STA OYL,X : BCC P%+5 : INC OYH,X
+    LDA tmp3 : ORA #4 : STA tmp3 : JMP fw4
+.fw3
+    LDA OYL,X : SEC : SBC #16 : STA OYL,X : BCS P%+5 : DEC OYH,X
+    LDA tmp3 : ORA #8 : STA tmp3
+.fw4
+    LDY tmp3 : LDA facetab,Y : STA OH,X
+    LDA vcount : AND #6 : BNE fw5
+    LDA OFRM,X : EOR #1 : STA OFRM,X
+.fw5
+.wkno
+    SEC : RTS
+
+\ a getaway: stopped on the square, one of the crew comes out (from a
+\ pavement next to you) and gets in.  Carry clear when they're in.
+.crewpick
+    LDX fareobj : BMI cpk1
+    LDA OTYPE,X : CMP #OB_FARE : BNE cpk1
+    JMP walkin
+.cpk1
+    LDA ps : JSR absa : CMP #8 : BCC P%+5 : JMP cpk9
+    JSR freeslot : BCC P%+5 : JMP cpk9
+    STY fslot
+    LDX #3
+.cpk2
+    LDA ptx : CLC : ADC cpdx,X : STA gx
+    LDA pty : CLC : ADC cpdy,X : STA gy
+    STX tmp4
+    JSR gettile
+    LDX tmp4
+    CMP #T_PAVE : BEQ cpk3
+    DEX : BPL cpk2
+    LDA ptx : STA gx : LDA pty : STA gy      \ (no pavement: from right there)
+.cpk3
+    LDY fslot : STY fareobj
+    LDA #OB_FARE : STA OTYPE,Y
+    LDA gx : CLC : ADC #XMARGIN : STA OXH,Y : LDA #&80 : STA OXL,Y
+    LDA gy : CLC : ADC #MARGIN : STA OYH,Y : LDA #&80 : STA OYL,Y
+    LDA #4 : STA OH,Y
+    LDA #0 : STA OSPD,Y : STA ODRAWN,Y : STA OFRM,Y : STA ONEED,Y
+.cpk9
+    SEC : RTS
+.cpdx EQUB 0, 0, 1, 255
+.cpdy EQUB 255, 1, 0, 0
+
+\ the passenger out of the cab's door (the left: the kerb), running
+.runoff
+    JSR freeslot : BCS ro9
+    LDA #OB_WALKER : STA OTYPE,Y
+    LDA pxl : STA OXL,Y : LDA pxh : STA OXH,Y
+    LDA pyl : STA OYL,Y : LDA pyh : STA OYH,Y
+    LDA ph : CLC : ADC #12 : AND #12 : STA OH,Y
+    LDA #24 : STA OTIM,Y                     \ (running off ...
+    LDA #&FE : STA OPLAN,Y                   \  ... then standing)
+    LDA #0 : STA ODRAWN,Y : STA OFRM,Y : STA OSPD,Y : STA ONEED,Y
+.ro9
+    RTS
+
+\ the way they face: bit 0 right, 1 left, 2 down, 3 up
+.facetab EQUB 4, 0, 8, 4, 4, 2, 6, 4, 12, 14, 10, 4, 4, 4, 4, 4
+
+\ |A:dl| under two and a half tiles?  Carry clear = yes
+.near2
+    CMP #3 : BCS nr9
+    CMP #2 : BNE nr8
+    LDA dl : CMP #&80 : RTS
+
+.near
+    CMP #2 : BCS nr9
+    CMP #1 : BNE nr8
+    LDA dl : CMP #&80 : RTS
+.nr8
+    CLC
+.nr9
+    RTS
+
+\ somewhere to go: fdest, at least 12 squares away (tmp: how far)
+.faredest
+    LDA #16 : STA tmp4
+.fd1
+    JSR rnd : AND #31 : CMP #NPLACES : BCS fd1
+    STA fdest : TAX
+    LDA placex,X : SEC : SBC ptx : JSR absa : STA tmp
+    LDA placey,X : SEC : SBC pty : JSR absa : CLC : ADC tmp : STA tmp
+    BCS fd2
+    CMP #45 : BCC fd2 : CMP #150 : BCC fd9     \ (Sant Antoni: a good drive - out to the farmland, the harbour walls)
+.fd2
+    DEC tmp4 : BNE fd1
+.fd9
+    RTS
+
+\ the fare waving at the kerb goes (the job's over)
+.farekill
+    LDX fareobj : BMI fk9
+    LDA OTYPE,X : CMP #OB_FARE : BNE fk8
+    LDA #OB_NONE : STA OTYPE,X
+.fk8
+    LDA #&FF : STA fareobj
+.fk9
+    RTS
+
+.m_careful  EQUS "CAREFUL! SLOW DOWN! ", 0
+.m_letout   EQUS "LET ME OUT!         ", 0
+.m_ranoff   EQUS "RAN OFF! NO FARE    ", 0
+.m_cab     EQUS "TAXI: LOOK FOR FARES", 0
+.m_fare     EQUS "FARE! PICK THEM UP  ", 0
+.m_taxito   EQUS "TAXI TO ", 0
+.m_fled     EQUS "PASSENGER FLED!     ", 0
+.m_farelost EQUS "FARE LOST           ", 0
+.m_paid     EQUS "FARE PAID! `", 0
+.m_shift   EQUS "SHIFT OVER! `", 0
+.m_offduty EQUS "OFF DUTY: DO A JOB  ", 0

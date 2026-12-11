@@ -1,0 +1,86 @@
+\ ===========================================================================
+\ VICE87 bank B: the game logic (jobs, cred and ranks, garages, damage and
+\ wrecks, health and lives), the status panel, and the job data.
+\ It has no proper ROM header, so the MOS leaves it alone; bank A finds it by
+\ the name at &8000 and calls it through the jump table.
+\ ===========================================================================
+INCLUDE "defs87.6502"
+INCLUDE "gfxconst87.6502"
+INCLUDE "asyms87.6502"          \ bank A's addresses (made by build87.py)
+
+ORG &8000
+GUARD &C000
+.bstart
+    EQUS "VICE87B", 0           \ (&8007 = 0: not a valid ROM to the MOS)
+    JMP game                    \ &8008
+    JMP newgame                 \ &800B
+    JMP setmsg                  \ &800E
+    JMP hudclear                \ &8011
+    JMP titlemsg                \ &8014
+    EQUB VERNUM                 \ &8017
+ASSERT P% = BANKB_VER + 1
+    JMP latepolice              \ &8018
+ASSERT P% = BANKB_LATE + 3
+    JMP earlypolice             \ &801B
+ASSERT P% = BANKB_EARLY + 3
+    JMP initobjs                \ &801E
+ASSERT P% = BANKB_INIT + 3
+
+\ calls into bank C (its jump table): JSR tock : EQUW address (A, X, Y kept)
+.tow       JSR tock : EQUW &8008
+.taxi      JSR tock : EQUW &800B
+.towjob    JSR tock : EQUW &800E
+.farejob   JSR tock : EQUW &8011
+.towcrush  JSR tock : EQUW &8014
+.farekill  JSR tock : EQUW &8018
+.cframe    JSR tock : EQUW &801B
+.cfast     JSR tock : EQUW &802D
+.plough    JSR tock : EQUW &8030
+.crewpick  JSR tock : EQUW &801E
+.lockpick  JSR tock : EQUW &8021
+.amb       JSR tock : EQUW &8024
+.ambjob    JSR tock : EQUW &8027
+.tock
+    STA cfa : STX cfx : STY cfy
+    LDA bankC : STA farbk
+    PLA : STA cfp : PLA : STA cfp+1
+    LDY #1 : LDA (cfp),Y : STA fartgt
+    INY : LDA (cfp),Y : STA fartgt+1
+    LDA cfa : LDX cfx : LDY cfy
+    JMP farX
+
+\ calls into bank A
+.trydoor    PHA : LDA #LO(A_trydoor) : LDX #HI(A_trydoor) : JMP toa
+.refreshtile PHA : LDA #LO(A_refreshtile) : LDX #HI(A_refreshtile) : JMP toa
+.needall    PHA : LDA #LO(A_needall) : LDX #HI(A_needall) : JMP toa
+.copstep   PHA : LDA #LO(A_copstep) : LDX #HI(A_copstep) : JMP toa
+.getout    PHA : LDA #LO(A_getout) : LDX #HI(A_getout) : JMP toa
+.gettile   PHA : LDA #LO(A_gettile) : LDX #HI(A_gettile) : JMP toa
+.resetview  PHA : LDA #LO(A_resetview) : LDX #HI(A_resetview)
+.toa
+    STA fartgt : STX fartgt+1
+    PLA
+    JMP farA
+
+INCLUDE "game87.6502"
+INCLUDE "panel87.6502"
+INCLUDE "over87.6502"
+INCLUDE "jobs87.6502"
+INCLUDE "police87.6502"
+INCLUDE "traffic87.6502"
+
+\ the objects at power-on: the parked cars (Sant Antoni: moved to bank C, bank B's full)
+.initobjs  JSR tock : EQUW &8033
+.cnew      JSR tock : EQUW &8036
+.cbust     JSR tock : EQUW &8039
+.cdead     JSR tock : EQUW &803C
+.cwater    JSR tock : EQUW &803F
+INCLUDE "sound87.6502"
+INCLUDE "glyphs87.6502"
+PRINT "bank B code ends", ~P%
+.bcodeend0
+.bcodeend
+INCLUDE "bgfx87.6502"
+.bend
+PRINT "bank B used", bend - bstart, "bytes"
+SAVE "VICE87B", bstart, &C000

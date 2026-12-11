@@ -1,0 +1,91 @@
+\ ===========================================================================
+\ VICE87 bank E (Sant Antoni, test 30): the story bank - the eighth.  The
+\ club money's missions (club87), and the status screen (moved from bank D
+\ to make room).  Bank D calls it through the jump table at &8018; it calls
+\ back into banks A, B, C and D by the stubs below, which keep A, X and Y.
+\ ===========================================================================
+INCLUDE "defs87.6502"
+INCLUDE "gfxconst87.6502"
+INCLUDE "asyms87.6502"          \ bank A's addresses (made by build87.py)
+INCLUDE "bsyms87.6502"          \ bank B's (B_...)
+INCLUDE "dsyms87.6502"          \ bank D's mission helpers (D_...)
+ORG &8000
+GUARD &C000
+.estart
+    EQUS "VICE87E", 0
+    SKIP &17 - 8
+    EQUB VERNUM                 \ &8017
+    JMP club                    \ &8018 (every frame while a club money mission's on)
+    JMP xaviq                   \ &801B (no job going: Xavi at Es Paraiso?  carry clear: he's given one)
+    JMP status                  \ &801E (f0: the status screen)
+    JMP cldone                  \ &8021 (test 32: SHIFT-f9 skips a club money mission)
+ASSERT P% = &8024
+\ ---- calls into the other banks ----
+.etoak
+    STA cfa : STX cfx : STY cfy
+    LDA bankA : JMP etofar
+.etobk
+    STA cfa : STX cfx : STY cfy
+    LDA bankB : JMP etofar
+.etoc
+    STA cfa : STX cfx : STY cfy
+    LDA bankC : JMP etofar
+.etod
+    STA cfa : STX cfx : STY cfy
+    LDA bankD
+.etofar
+    STA farbk
+    PLA : STA cfp : PLA : STA cfp+1
+    LDY #1 : LDA (cfp),Y : STA fartgt
+    INY : LDA (cfp),Y : STA fartgt+1
+    LDA cfa : LDX cfx : LDY cfy
+    JMP farX
+.resetview JSR etoak : EQUW A_resetview
+.gettile   JSR etoak : EQUW A_gettile
+.sfx       JSR etobk : EQUW B_sfx
+.bpch      JSR etobk : EQUW B_pch
+.bsetmsg   JSR etobk : EQUW B_setmsg
+.bhud      JSR etobk : EQUW B_hud
+.bhudflush JSR etobk : EQUW B_hudflush
+.bhush     JSR etobk : EQUW B_hush
+.bcostmsg  JSR etobk : EQUW B_costmsg
+.hostile   JSR etoc : EQUW &8042
+.trustup   JSR etoc : EQUW &8045
+.invfind   JSR etoc : EQUW &8048
+.paid      JSR etod : EQUW D_paid
+.choff     JSR etod : EQUW D_choff
+.clock     JSR etod : EQUW D_clock
+.chstars   JSR etod : EQUW D_chstars
+.freeslot  JSR etod : EQUW D_freeslot
+.dstand    JSR etod : EQUW D_dstand
+.nearxy    JSR etod : EQUW D_nearxy
+.near2     JSR etod : EQUW D_near2
+.hbstill   JSR etod : EQUW D_hbstill
+.hbcar     JSR etod : EQUW D_hbcar
+.rivals    JSR etod : EQUW D_rivals
+.clockoff  JSR etod : EQUW D_clockoff
+.absa
+    CMP #&80 : BCC eab9
+    EOR #&FF : CLC : ADC #1
+.eab9
+    RTS
+\ a message here (X, Y): copied where bank B can see it, then shown
+.setmsg
+    JSR ecopy : JMP bsetmsg
+\ ... with a number after it (tmp, tmp2)
+.costmsg
+    JSR ecopy : JMP bcostmsg
+.ecopy
+    STX src : STY src+1
+    LDY #0
+.ec1
+    LDA (src),Y : STA cmsgbuf,Y : BEQ ec2
+    INY : CPY #21 : BNE ec1
+.ec2
+    LDX #LO(cmsgbuf) : LDY #HI(cmsgbuf)
+    RTS
+INCLUDE "status87.6502"
+INCLUDE "club87.6502"
+.eend
+PRINT "bank E used", eend - estart, "bytes"
+SAVE "VICE87E", estart, &C000

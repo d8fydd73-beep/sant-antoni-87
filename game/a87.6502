@@ -1,0 +1,215 @@
+\ ===========================================================================
+\ VICE87 bank A: the parts of the game that need the engine, and the calls
+\ to bank B (the game logic, panel and job data).
+\ ===========================================================================
+
+\ a crash at speed A (signed)
+.hitdmg
+    JSR absa
+    LDX selfobj : BNE hd0                   \ (the player's own crash: remember how hard)
+    STA lasthit
+.hd0
+    CMP #40 : BCC hd9                       \ (Sant Antoni: a knock under 40 in a narrow street is free)
+    LSR A : LSR A : LSR A : LSR A           \ speed / 16: 2-7
+    PHA : JSR isbike : BNE hd1
+    PLA : ASL A : JMP adddmg                \ (a motorbike: twice as bad)
+.hd1
+    PLA
+.adddmg
+    CLC : ADC pdmg : STA pdmg
+.hd9
+    RTS
+\ scraping along a wall at speed A
+.scrdmg
+    JSR absa
+    CMP #64 : BCC hd9
+    LDA vcount : AND #15 : BNE hd9      \ a little every 8 frames
+    LDA #1 : JMP adddmg
+
+\ the player on a motorbike?  Z set = yes (never for the police and traffic)
+.isbike
+    LDA selfobj : BNE ib9
+    LDA pcol : CMP #BIKECOL
+.ib9
+    RTS
+
+.absa
+    CMP #&80 : BCC ab9
+    EOR #&FF : CLC : ADC #1
+.ab9
+    RTS
+
+\ redraw map tile A, Y (map coordinates) where it is on screen
+.refreshtile
+    CLC : ADC #XMARGIN : STA tmp
+    TYA : CLC : ADC #MARGIN : ASL A : STA cy   \ first character row
+    LDA #0 : STA cxh
+    LDA tmp : ASL A : ROL cxh : ASL A : ROL cxh : STA cxl
+    LDA #&FF : STA lastgx                    \ the tile has changed: no cache
+    LDA #2 : STA tmp4
+.rt1
+    LDA #4 : STA cnt
+    LDA cxl : PHA : LDA cxh : PHA
+.rt2
+    JSR visible : BCS rt3
+    JSR drawcell
+.rt3
+    INC cxl : BNE rt4 : INC cxh
+.rt4
+    DEC cnt : BNE rt2
+    PLA : STA cxh : PLA : STA cxl
+    INC cy
+    DEC tmp4 : BNE rt1
+    JMP needall                              \ cars on it get drawn again
+
+\ after WASTED: the camera on the player and the whole screen drawn again
+.resetview
+    JSR spritepos
+    JSR camtarget
+    LDA tgxl : STA camxl : STA ncamxl
+    LDA tgxh : STA camxh : STA ncamxh
+    LDA tgll : STA ncll : LDA tglh : STA nclh
+    JSR lines2rows
+    LDA ncamy : STA camy : LDA ncamyh : STA camyh
+    LDA #&FF : STA lastgx
+    JSR redraw
+    LDX #NOBJ-1 : LDA #0
+.rs1
+    STA ODRAWN,X : DEX : BPL rs1
+    JMP needall
+
+
+\ ---- drive police car aiobj for a frame, with the keys in OKEYS: the
+\ player's driving code, with the car's state swapped in ----
+.copstep
+    LDX #11
+.cq1
+    LDA pxl,X : STA copsave,X : DEX : BPL cq1     \ pxl .. turnt
+    LDA keys : STA copsave+12 : LDA pdmg : STA copsave+13 : LDA blim : STA copsave+14
+    LDA mode : STA copsave+15 : LDA pfrm : STA copsave+16 : LDA animt : STA copsave+17
+    LDA mh : STA copsave+18
+    LDX aiobj : STX selfobj
+    LDA OXL,X : STA pxl : LDA OXH,X : STA pxh
+    LDA OYL,X : STA pyl : LDA OYH,X : STA pyh
+    LDA OH,X : STA ph : LDA OSPD,X : STA ps
+    LDA OKEYS,X : STA keys : LDA ODMG,X : STA pdmg
+    LDA OH,X : STA mh
+    LDA OTYPE,X : CMP #OB_OFFICER : BEQ cqf
+    CMP #OB_THUG : BEQ cqf
+    LDA OFRM,X : STA turnt
+    LDA #1 : STA mode : LDA #176 : STA blim
+    JSR drive
+    JMP cqd
+.cqf
+    \ a police officer on foot: walks like the player
+    LDA OFRM,X : STA pfrm
+    LDA #0 : STA turnt : STA mode : LDA #112 : STA blim
+    JSR walk
+    LDX aiobj : LDA pfrm : STA OFRM,X
+.cqd
+    LDX aiobj
+    LDA ps : BMI cq2
+    CMP copmax : BCC cq2
+    LDA copmax : STA ps                            \ (top speed set by bank B)
+.cq2
+    LDA pxl : STA OXL,X : LDA pxh : STA OXH,X
+    LDA pyl : STA OYL,X : LDA pyh : STA OYH,X
+    LDA ph : STA OH,X : LDA ps : STA OSPD,X
+    LDA OTYPE,X : CMP #OB_OFFICER : BEQ cq2b
+    CMP #OB_THUG : BEQ cq2b
+    LDA turnt : STA OFRM,X
+.cq2b
+    LDA pdmg : STA ODMG,X
+    LDX #11
+.cq3
+    LDA copsave,X : STA pxl,X : DEX : BPL cq3
+    LDA copsave+12 : STA keys : LDA copsave+13 : STA pdmg : LDA copsave+14 : STA blim
+    LDA copsave+15 : STA mode : LDA copsave+16 : STA pfrm : LDA copsave+17 : STA animt
+    LDA copsave+18 : STA mh
+    LDA #0 : STA selfobj
+    RTS
+
+\ ---- calls into bank B (fixed addresses: bankb.6502's jump table) ----
+.game     PHA : LDA #LO(BANKB_GAME) : LDX #HI(BANKB_GAME) : JMP tob
+.newgame  PHA : LDA #LO(BANKB_NEWGAME) : LDX #HI(BANKB_NEWGAME) : JMP tob
+.hudclear PHA : LDA #LO(BANKB_HUDCLEAR) : LDX #HI(BANKB_HUDCLEAR) : JMP tob
+.early    PHA : LDA #LO(BANKB_EARLY) : LDX #HI(BANKB_EARLY) : JMP tob
+.initobjs PHA : LDA #LO(BANKB_INIT) : LDX #HI(BANKB_INIT) : JMP tob
+.late     PHA : LDA #LO(BANKB_LATE) : LDX #HI(BANKB_LATE) : JMP tob
+.titlemsg PHA : LDA #LO(BANKB_TITLEMSG) : LDX #HI(BANKB_TITLEMSG)
+.tob
+    STA fartgt : STX fartgt+1
+    PLA
+    JMP farB
+
+\ find bank B ("VICE87B" at &8000, same version) and set up the cross-bank
+\ code.  Carry set: not there.  (8 Dec: bank C first - it keeps the RAM
+\ handlers and the cross-bank code, read down with OSRDRM)
+.findb
+    LDA #'C' : JSR findn : BCS fbx
+    STX tmp4
+    LDA #&4E : STA &F6 : LDA #&80 : STA &F7    \ (bank C &804E: where they're kept)
+    JSR fbrd : PHA : JSR fbrd : STA &F7 : PLA : STA &F6
+    LDX #0
+.fb0
+    JSR fbrd : STA HANDLERS,X
+    INX : CPX #HSIZE : BNE fb0
+    LDX #0
+.fb0f
+    JSR fbrd : STA FARCODE,X
+    INX : CPX #FSIZE : BNE fb0f
+    LDA tmp4 : STA bankC
+    LDA &F4 : STA bankA
+    LDA #'B' : JSR findn : BCS fbx
+    STX bankB
+    LDA #'D' : JSR findn : BCS fbx            \ (Sant Antoni: the vehicle bank)
+    STX bankD
+    LDA #'E' : JSR findn : BCS fbx            \ (the story bank: test 30)
+    STX bankE
+    LDY #0                                 \ Sant Antoni: the map banks, M to P
+.fbm
+    TYA : CLC : ADC #'M' : STY tmp4 : JSR findn : BCS fbx
+    LDY tmp4 : TXA : STA mapbk,Y
+    INY : CPY #NMAPB : BNE fbm
+    CLC                                    \ (all found)
+.fbx
+    RTS
+\ the bank with "VICE87" + A + 0 at &8000 and our VERNUM at &8017: X
+.findn
+    STA tmp3
+    LDX #15
+.fb1
+    CPX &F4 : BEQ fb4
+    STX tmp
+    LDA #0 : STA &F6 : LDA #&80 : STA &F7
+    LDY #0
+.fb2
+    STY tmp2
+    LDY tmp : JSR osrdrm
+    LDY tmp2 : CPY #6 : BNE fb2a
+    CMP tmp3 : BNE fb3 : BEQ fb2b
+.fb2a
+    CMP bname,Y : BNE fb3
+.fb2b
+    INC &F6
+    INY : CPY #8 : BNE fb2
+    LDA #LO(BANKB_VER) : STA &F6
+    LDY tmp : JSR osrdrm
+    CMP #VERNUM : BNE fb3
+    LDX tmp
+    CLC : RTS
+.fb3
+    LDX tmp
+.fb4
+    DEX : BPL fb1
+    SEC : RTS
+.bname EQUS "VICE87?", 0
+
+\ the next byte of bank C (tmp4) at &F6/&F7 -> A; keeps X
+.fbrd
+    STX tmp3
+    LDY tmp4 : JSR osrdrm
+    INC &F6 : BNE fbr0 : INC &F7
+.fbr0
+    LDX tmp3
+    RTS

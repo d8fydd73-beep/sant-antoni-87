@@ -1,0 +1,196 @@
+SA87EDITS 1  105x189
+R 13 53 1 road
+R 13 63 1 track
+R 13 81 1 track
+R 14 53 1 road
+R 14 63 1 track
+R 14 81 1 track
+R 15 53 1 road
+R 15 63 1 track
+R 15 81 1 track
+R 16 53 1 road
+R 16 63 1 track
+R 16 81 1 track
+R 17 53 1 road
+R 17 63 1 track
+R 17 64 1 field
+R 17 81 1 track
+R 18 53 1 road
+R 18 63 1 track
+R 18 81 1 track
+R 19 47 7 road
+R 19 63 1 track
+R 19 81 1 track
+R 20 35 13 road
+R 20 63 1 track
+R 20 81 1 track
+R 21 34 2 road
+R 21 63 1 track
+R 21 81 1 track
+R 22 34 1 road
+R 22 63 1 track
+R 22 81 1 track
+R 23 34 1 road
+R 23 63 1 track
+R 23 81 1 track
+R 24 34 1 road
+R 24 63 1 track
+R 24 81 1 track
+R 25 34 1 road
+R 25 63 1 track
+R 26 34 11 road
+R 26 63 1 track
+R 27 63 1 track
+R 28 63 1 track
+R 29 12 3 rock
+R 29 16 1 rock
+R 29 63 1 track
+R 30 3 12 rock
+R 30 16 1 rock
+R 30 63 1 track
+R 31 3 12 rock
+R 31 18 4 track
+R 31 57 7 track
+R 32 3 12 rock
+R 32 18 4 track
+R 32 57 2 track
+R 32 63 1 track
+R 33 4 8 rock
+R 33 20 2 track
+R 33 63 1 track
+R 34 20 2 track
+R 34 63 1 track
+R 35 20 2 track
+R 35 25 34 track
+R 35 63 1 track
+R 36 20 2 track
+R 36 63 1 sand
+R 37 20 2 track
+R 37 63 1 sand
+R 37 64 1 field
+R 38 20 3 track
+R 38 63 1 sand
+R 39 21 2 track
+R 39 63 4 sand
+R 40 21 2 track
+R 41 21 2 track
+R 41 65 2 field
+R 42 21 2 track
+R 42 65 2 field
+R 43 21 1 track
+R 43 23 36 wood
+R 43 59 39 field
+R 44 21 1 track
+R 44 23 36 wood
+R 44 59 39 field
+R 45 21 1 track
+R 45 23 1 wood
+R 45 72 1 field
+R 45 90 1 field
+R 45 92 1 field
+R 45 94 1 field
+R 46 21 1 track
+R 46 23 1 wood
+R 47 21 1 track
+R 47 23 1 wood
+R 47 59 25 wood
+R 48 21 1 track
+R 48 23 1 wood
+R 48 59 25 wood
+R 49 21 1 track
+R 49 23 1 wood
+R 49 59 25 wood
+R 50 21 1 track
+R 50 23 1 wood
+R 50 59 25 wood
+R 51 21 1 track
+R 51 23 1 wood
+R 51 59 21 wood
+R 52 21 1 track
+R 52 23 1 wood
+R 53 21 1 track
+R 53 23 1 wood
+R 54 21 1 track
+R 54 23 1 wood
+R 55 21 1 track
+R 55 23 1 wood
+R 56 21 1 track
+R 57 21 1 track
+R 62 16 2 field
+R 63 16 2 field
+R 67 22 1 sand
+R 67 23 14 track
+R 68 22 1 sand
+R 68 23 14 track
+R 69 35 2 track
+R 70 35 2 track
+R 71 35 12 track
+R 72 35 63 track
+R 73 35 2 track
+R 73 46 52 track
+R 74 35 2 track
+R 75 35 2 track
+R 76 35 2 track
+R 77 70 2 field
+R 78 70 2 field
+R 79 70 2 field
+R 80 9 4 sea
+R 80 70 2 field
+R 81 9 5 sea
+R 81 72 14 track
+R 82 9 5 sea
+R 82 72 14 track
+R 83 11 3 sea
+R 84 11 3 sea
+Z 161 28 2
+Z 161 35 2
+Z 162 28 2
+Z 162 35 2
+Z 163 34 1
+Z 163 41 1
+Z 164 30 5
+Z 164 37 5
+Z 165 34 1
+Z 165 41 1
+Z 166 30 5
+Z 166 37 5
+Z 167 34 1
+Z 167 41 1
+Z 170 34 1
+Z 170 41 1
+Z 171 30 5
+Z 171 37 5
+Z 172 34 1
+Z 172 41 1
+Z 173 30 5
+Z 173 37 5
+Z 174 34 1
+Z 174 41 1
+L 48 116 Esglesia
+L 55 116 Policia Local
+L 55 144 Ajuntament
+L 48 130 Mercat
+L 76 130 The Egg
+L 83 130 Centre de Salut
+L 69 130 Bus station
+L 55 109 Mercadona
+L 97 137 Lidl
+L 16 137 Cafe del Mar
+L 90 151 Glory's
+L 97 158 Es Paraiso
+L 50 182 Lighthouse
+L 14 180 Lighthouse
+L 34 165 Private marina
+L 69 158 Ferry
+L 11 81 Cala Gracio
+L 34 78 To Cala Salada
+L 104 128 To Ibiza
+L 34 144 West End
+L 38 143 Mariano's
+L 69 109 Parc
+L 85 165 S'Arenal
+L 25 88 Old bus
+L 73 109 Scrapyard
+L 99 113 Warehouses
+L 9 26 Punta Galera
+L 53 31 Old Bus here

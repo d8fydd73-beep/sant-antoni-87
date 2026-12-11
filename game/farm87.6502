@@ -1,0 +1,142 @@
+\ ===========================================================================
+\ Sant Antoni, bank C: the farms north of the town.  Farmers out ploughing:
+\ a tractor (traffic with the tractor's colour, so you can pull the farmer
+\ off it and drive it away - slowly) goes up and down the red earth, turning
+\ at the end of each furrow onto the next.
+\ ===========================================================================
+PLSPD   = 16       \ 1/256 squares a frame: a slow plough
+plslot  = &0FE0    \ the tractor being moved
+\ (OTIM: the square it last looked ahead from; ORV: 0 working down the field, 1 up)
+
+\ one tractor (X), once a frame - called by bank B's traffic for its colour
+.plough
+    STX plslot
+    \ straight along a furrow, E or W, on the middle of its row (the farmer may
+    \ just have taken it back from you, at any angle, anywhere)
+    LDA OH,X : AND #15 : CMP #4 : BCC pq1 : CMP #12 : BCS pq1
+    LDA #8 : BNE pq2
+.pq1
+    LDA #0
+.pq2
+    CMP OH,X : BEQ pq3
+    STA OH,X : LDA #&80 : STA OYL,X : LDA OXH,X : STA OTIM,X
+.pq3
+    \ you in the way, on foot or in a car (within a row's width, up to
+    \ 1.75 squares ahead): wait - it doesn't drive over you
+    LDA pyl : SEC : SBC OYL,X : STA tmp : LDA pyh : SBC OYH,X : STA tmp2
+    BPL pq4
+    LDA #0 : SEC : SBC tmp : STA tmp : LDA #0 : SBC tmp2 : STA tmp2
+.pq4
+    LDA tmp2 : BNE pq9 : LDA tmp : CMP #&D0 : BCS pq9
+    LDA pxl : SEC : SBC OXL,X : STA tmp : LDA pxh : SBC OXH,X : STA tmp2
+    LDA OH,X : BEQ pq5
+    LDA #0 : SEC : SBC tmp : STA tmp : LDA #0 : SBC tmp2 : STA tmp2
+.pq5
+    LDA tmp : CLC : ADC #&40 : STA tmp : LDA tmp2 : ADC #0     \ (from a quarter behind it)
+    BMI pq9 : BEQ pq6 : CMP #2 : BCS pq9
+    LDA tmp : CMP #&C0 : BCS pq9
+.pq6
+    RTS
+.pq9
+    LDX plslot
+    LDA OH,X : BNE pl1
+    LDA OXL,X : CLC : ADC #PLSPD : STA OXL,X : BCC pl2 : INC OXH,X : JMP pl2
+.pl1
+    LDA OXL,X : SEC : SBC #PLSPD : STA OXL,X : BCS pl2 : DEC OXH,X
+.pl2
+    \ into a new square: is there earth ahead still?
+    LDA OXH,X : CMP OTIM,X : BEQ pl9
+    STA OTIM,X
+    SEC : SBC #XMARGIN : STA gx
+    LDA OH,X : BNE pl3
+    INC gx : JMP pl4
+.pl3
+    DEC gx
+.pl4
+    LDA OYH,X : SEC : SBC #MARGIN : STA gy
+    JSR gettile : LDX plslot
+    CMP #T_GRASS : BEQ pl9
+    \ the end of the furrow: round onto the next (down the field, or back up)
+    LDA OH,X : EOR #8 : STA OH,X
+    JSR plrow : CMP #T_GRASS : BEQ pl5
+    LDA ORV,X : EOR #1 : STA ORV,X
+    JSR plrow : CMP #T_GRASS : BEQ pl5
+    JMP pl7                                  \ (no room either way: back along the same furrow)
+.pl5
+    LDA ORV,X : BNE pl6
+    INC OYH,X : JMP pl7
+.pl6
+    DEC OYH,X
+.pl7
+    LDA OXH,X : STA OTIM,X
+.pl9
+    RTS
+\ the square in the next furrow, the way the tractor's working the field
+.plrow
+    LDA OXH,X : SEC : SBC #XMARGIN : STA gx
+    LDA OYH,X : SEC : SBC #MARGIN
+    LDY ORV,X : BNE plr1
+    CLC : ADC #1 : JMP plr2
+.plr1
+    SEC : SBC #1
+.plr2
+    STA gy
+    \ that square and the next one the new way all earth?  (A = T_GRASS if so)
+    \ (not the one behind: that's past the end of the field it just turned at)
+    JSR gettile : LDX plslot
+    CMP #T_GRASS : BNE plr4
+    LDA OH,X : BNE plr3
+    INC gx : JMP plr3a
+.plr3
+    DEC gx
+.plr3a
+    JSR gettile : LDX plslot
+.plr4
+    RTS
+
+\ once a second (cframe): up by the farms with no tractor about, a farmer
+\ starts ploughing 12-15 squares off to one side
+.tractspawn
+    LDA pty : CMP #40+NORTHY : BCC P%+5 : JMP ts9       \ (the farms: the north, and the old farmland above the town)
+    LDX #NOBJ-1
+.ts1
+    LDA OTYPE,X : CMP #OB_TRAF : BNE ts2
+    LDA OCOL,X : CMP #TRACTCOL : BNE P%+5 : JMP ts9
+.ts2
+    DEX : BNE ts1
+    JSR freeslot : BCC P%+5 : JMP ts9
+    STY plslot
+    JSR rnd : AND #3 : CLC : ADC #12 : STA tmp
+    JSR rnd : AND #1 : BEQ ts3
+    LDA ptx : SEC : SBC tmp : JMP ts4
+.ts3
+    LDA ptx : CLC : ADC tmp
+.ts4
+    CMP #MAPW : BCC P%+5 : JMP ts9
+    STA gx
+    JSR rnd : AND #7 : SEC : SBC #4 : CLC : ADC pty
+    CMP #MAPH : BCC P%+5 : JMP ts9
+    STA gy
+    \ open earth round it (no trees to get caught on): the square and its four neighbours
+    LDA #4 : STA tmp4
+.ts5
+    LDX tmp4
+    LDA gx : CLC : ADC tsdx,X : STA tmp2 : LDA gx : PHA : LDA tmp2 : STA gx
+    LDA gy : PHA : CLC : ADC tsdy,X : STA gy
+    JSR gettile : STA tmp2
+    PLA : STA gy : PLA : STA gx
+    LDA tmp2 : CMP #T_GRASS : BNE ts9
+    DEC tmp4 : BPL ts5
+    LDY plslot
+    LDA #OB_TRAF : STA OTYPE,Y
+    LDA #TRACTCOL : STA OCOL,Y
+    LDA gx : CLC : ADC #XMARGIN : STA OXH,Y : STA OTIM,Y : LDA #&80 : STA OXL,Y
+    LDA gy : CLC : ADC #MARGIN : STA OYH,Y : LDA #&80 : STA OYL,Y
+    JSR rnd : AND #8 : STA OH,Y
+    LDA #0 : STA OSPD,Y : STA ODMG,Y : STA ODRAWN,Y : STA OFRM,Y : STA ONEED,Y : STA ORV,Y
+    STA OHOME,Y : STA OABT,Y
+    LDA #&FF : STA OPLAN,Y
+.ts9
+    RTS
+.tsdx EQUB 0, 1, 255, 0, 0
+.tsdy EQUB 0, 0, 0, 1, 255

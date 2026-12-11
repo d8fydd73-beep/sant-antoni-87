@@ -1,0 +1,606 @@
+\ Screen address of map cell (cx, cy) -> scr
+.celladdr
+    LDA cxh : STA scr+1
+    LDA cxl
+    ASL A : ROL scr+1 : ASL A : ROL scr+1 : ASL A : ROL scr+1
+    STA scr
+    LDA cy : AND #31 : TAY
+    LDA scr : CLC : ADC rowcl,Y : STA scr
+    LDA scr+1 : ADC rowch,Y
+    CMP #&80 : BCC ca1
+    SBC #&50
+.ca1
+    STA scr+1
+    RTS
+
+\ draw the 8 bytes of map cell (cx, cy)
+.drawcell
+    JSR cellsrc
+    JSR celladdr
+    JMP copy8
+
+\ is cell (cx, cy) on screen?  carry clear = yes
+.visible                         \ (against the window as drawn so far)
+    LDA cxl : SEC : SBC camxl : TAX
+    LDA cxh : SBC camxh : BNE vi9
+    CPX #80 : BCS vi9
+    LDA cy : SEC : SBC camy : CMP #32
+    RTS
+.vi9
+    SEC
+    RTS
+
+\ source address of map cell (cx, cy): tile graphics + half*32 + (cx AND 3)*8
+\ (tile looked up only when the tile changes)
+.cellsrc
+    LDA cxh : STA gx : LDA cxl : LSR gx : ROR A : LSR gx : ROR A   \ (the map is over 64 tiles wide)
+    SEC : SBC #XMARGIN : STA gx
+    \ the row: cy is the low byte; its high byte from the camera's (cy is
+    \ always within a few rows of camy)
+    LDX camyh
+    LDA cy : SEC : SBC camy : BMI cs0
+    LDA cy : CMP camy : BCS cs1 : INX : BCC cs1   \ (past a 256-row boundary)
+.cs0
+    LDA cy : CMP camy : BCC cs1 : DEX
+.cs1
+    TXA : LSR A : LDA cy : ROR A : SEC : SBC #MARGIN : STA gy    \ the map starts MARGIN tiles down
+    CMP lastgy : BNE cc1
+    LDA gx : CMP lastgx : BNE cc1
+    LDA lastt : JMP cc2
+.cc1
+    LDA gx : STA lastgx : LDA gy : STA lastgy
+    JSR gettile : STA lastt
+.cc2
+    TAX
+    LSR A : LSR A : CLC : ADC #HI(tiles) : STA src+1
+    TXA : AND #3 : LSR A : ROR A : ROR A : STA tmp
+    LDA cy : AND #1 : BEQ cc3
+    LDA tmp : ORA #32 : STA tmp
+.cc3
+    LDA cxl : AND #3 : ASL A : ASL A : ASL A : ORA tmp
+    CLC : ADC #LO(tiles) : STA src
+    BCC cc4 : INC src+1
+.cc4
+    RTS
+
+.copy8
+    LDY #0
+    LDA (src),Y : STA (scr),Y : INY
+    LDA (src),Y : STA (scr),Y : INY
+    LDA (src),Y : STA (scr),Y : INY
+    LDA (src),Y : STA (scr),Y : INY
+    LDA (src),Y : STA (scr),Y : INY
+    LDA (src),Y : STA (scr),Y : INY
+    LDA (src),Y : STA (scr),Y : INY
+    LDA (src),Y : STA (scr),Y
+    RTS
+
+\ column cx, rows camy..camy+31: next cell down is 640 bytes on
+.drawcol
+    LDA camy : STA cy
+    JSR celladdr
+    JSR cellsrc
+    LDA #32 : STA cnt2
+.dco1
+    JSR copy8
+    LDA scr : CLC : ADC #&80 : STA scr
+    LDA scr+1 : ADC #2
+    CMP #&80 : BCC dco4
+    SBC #&50
+.dco4
+    STA scr+1
+    INC cy
+    DEC cnt2 : BEQ dco9
+    LDA cy : AND #1 : BEQ dco2          \ odd row: same tile, lower half
+    LDA src : CLC : ADC #32 : STA src
+    BCC dco1 : INC src+1 : JMP dco1
+.dco2
+    JSR cellsrc
+    JMP dco1
+.dco9
+    RTS
+
+\ row cy, columns camx..camx+79: next cell along is 8 bytes on
+.drawrow
+    LDA camxl : STA cxl : LDA camxh : STA cxh
+    JSR celladdr
+    JSR cellsrc
+    LDA #80 : STA cnt2
+.dro1
+    JSR copy8
+    LDA scr : CLC : ADC #8 : STA scr
+    BCC dro2
+    LDA scr+1 : ADC #0
+    CMP #&80 : BCC dro1a
+    SBC #&50
+.dro1a
+    STA scr+1
+.dro2
+    INC cxl : BNE dro3 : INC cxh
+.dro3
+    LDA cxl : AND #3 : BEQ dro4
+    LDA src : CLC : ADC #8 : STA src      \ next 8 bytes of the same tile
+    BCC dro5 : INC src+1 : JMP dro5
+.dro4
+    JSR cellsrc
+.dro5
+    DEC cnt2 : BNE dro1
+    RTS
+
+.redraw
+    LDA camy : STA tmp4
+    LDA #32 : STA tmp3
+.rd1
+    LDA tmp4 : STA cy
+    JSR drawrow
+    INC tmp4
+    DEC tmp3 : BNE rd1
+    RTS
+
+\ CRTC start = &600 + ((camy MOD 32)*80 + camx) MOD 2560
+.setcrtc
+    LDA ncll : AND #7 : STA sline
+    LDA ncamy : AND #31 : TAX
+    LDA crowl,X : CLC : ADC ncamxl : STA tmp
+    LDA crowh,X : ADC ncamxh : STA tmp2
+    LDA tmp : SEC : SBC #&00 : LDA tmp2 : SBC #&0A : BCC sc1
+    STA tmp2                                  \ >= 2560: wrap
+.sc1
+    LDA tmp2 : CLC : ADC #6 : STA pfh
+    LDA tmp : STA pfl
+    \ normally we are just after vsync, still in cycle A: apply it now.  If
+    \ the last frame ran long and the first split interrupt has already
+    \ happened, leave it: the vsync handler applies it next frame.
+    PHP : SEI
+    LDA rupt : BEQ sc3
+    LDA stage : BNE sc4
+    \ (and if it's so late that the beam is well down the playfield - over
+    \ 160 lines since vsync - R12/R13 now would land on the panel: leave it)
+    LDA UVIA+9 : CMP #&D8 : BCC sc4
+    LDX #5 : STX CRTC : LDA #8 : SEC : SBC sline : STA CRTC+1
+    \ the playfield now starts at a different line: start the first split's
+    \ timer again from here (we are at or after vsync, so it can't be early)
+    LDA #STAGE1L : SEC : SBC sline
+    PHA
+    ASL A : ASL A : ASL A : ASL A : ASL A : ASL A
+    STA UVIA+4
+    PLA : LSR A : LSR A : STA UVIA+5
+.sc3
+    LDX #12 : STX CRTC : LDA pfh : STA CRTC+1
+    LDX #13 : STX CRTC : LDA pfl : STA CRTC+1
+.sc4
+    PLP
+    RTS
+
+\ ncamy = top map row of the camera (ncll/nclh DIV 8)
+.lines2rows
+    LDA nclh : STA tmp : LDA ncll
+    LSR tmp : ROR A : LSR tmp : ROR A : LSR tmp : ROR A
+    STA ncamy
+    LDA tmp : STA ncamyh
+    RTS
+
+\ bring camx/camy up to ncamx/ncamy, drawing what scrolls into view
+\ (all at once: rows, then whole columns - only for big jumps now)
+.expose
+    JSR exposerows
+    JMP ex1
+
+\ rows scrolling into view.  Called at the end of a frame for the camera of
+\ the next one: a new top row goes in the ring's spare row, which isn't on
+\ screen until the next frame shows it; a new bottom row goes where the top
+\ row was, which the beam has already passed.
+.exposerows
+    LDA #0 : STA erow : STA ecol         \ nothing drawn yet
+.ex5
+    LDA ncamy : SEC : SBC camy : BEQ exr9 : BMI ex7
+    INC camy : BNE P%+5 : INC camyh
+    LDA camy : CLC : ADC #31 : STA cy
+    JSR noterow : JSR drawrow
+    JMP ex5
+.ex7
+    LDA camy : BNE P%+5 : DEC camyh
+    DEC camy
+    LDA camy : STA cy
+    JSR noterow : JSR drawrow
+    JMP ex5
+.exr9
+    RTS
+.ex1
+    LDA camxl : CMP ncamxl : BNE ex2
+    LDA camxh : CMP ncamxh : BEQ ex9
+.ex2
+    LDA camxh : CMP ncamxh : BCC ex3 : BNE ex4
+    LDA camxl : CMP ncamxl : BCS ex4
+.ex3
+    \ scrolling right: new column at camx+80
+    INC camxl : BNE ex3a : INC camxh
+.ex3a
+    LDA camxl : CLC : ADC #79 : STA cxl
+    LDA camxh : ADC #0 : STA cxh
+    JSR notecol : JSR drawcol
+    JMP ex1
+.ex4
+    \ scrolling left: new column at camx
+    LDA camxl : BNE ex4a : DEC camxh
+.ex4a
+    DEC camxl
+    LDA camxl : STA cxl : LDA camxh : STA cxh
+    JSR notecol : JSR drawcol
+    JMP ex1
+.ex9
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ Columns scrolling into view.  The screen has already moved (setcrtc), so
+\ each new cell must be drawn before the beam reaches its row: colsetup works
+\ out the columns, then colrows draws them row by row, top down (3 cells a
+\ row take about 5 scan lines; the beam takes 8 a row, so we keep ahead).
+\ The main loop draws the rows above the player, then the player, then the
+\ rest.
+\ ---------------------------------------------------------------------------
+.colsetup
+    LDA #0 : STA ncols : STA crow : STA npend
+    LDA ncamxl : SEC : SBC camxl : STA dl
+    LDA ncamxh : SBC camxh : STA dh
+    BMI cs2
+    ORA dl : BEQ cs9                      \ not moving sideways
+    LDA dh : BNE csbig
+    LDA dl : CMP #9 : BCS csbig
+    STA ncols
+    LDA #1 : STA cdir
+    \ to the right: new columns camx+80 ...
+    LDA camxl : CLC : ADC #80 : STA ccl
+    LDA camxh : ADC #0 : STA cch
+    JMP cs3
+.cs2
+    \ to the left: new columns ncamx ...
+    CMP #&FF : BNE csbig
+    LDA dl : EOR #&FF : CLC : ADC #1 : CMP #9 : BCS csbig
+    STA ncols
+    LDA #&FF : STA cdir
+    LDA ncamxl : STA ccl : LDA ncamxh : STA cch
+.cs3
+    LDA ncamxl : STA camxl : LDA ncamxh : STA camxh
+.notecols                                 \ (the new columns, for stripfix)
+    LDA ccl : STA cxl : LDA cch : STA cxh : JSR notecol
+    LDA ccl : CLC : ADC ncols : STA cxl
+    LDA cch : ADC #0 : STA cxh
+    LDA cxl : BNE cs4 : DEC cxh
+.cs4
+    DEC cxl : JSR notecol                 \ (last column: ccl + ncols - 1)
+.cs9
+    RTS
+.csbig
+    JMP expose                            \ a jump (never in play): all at once
+
+\ draw the new columns' cells in rows crow .. A-1 (counted from camy).  A
+\ tile is 2 rows high, so an odd row reuses the even row's tile pointers.
+.colrows
+    STA climit
+    LDA ncols : BNE cw1
+    RTS
+.cw1
+    LDA crow : CMP climit : BCC cw1a
+    JMP cw8
+.cw1a
+    TAX : LDA pend,X : BNE cw1b
+    LDA #0 : STA cvalid                   \ (not this row: no tile pointers to reuse)
+    INC crow : JMP cw1
+.cw1b
+    LDA #0 : STA pend,X
+    TXA : CLC : ADC camy : STA cy
+    LDA ccl : STA cxl : LDA cch : STA cxh
+    JSR celladdr                          \ once a row, then 8 bytes along
+    \ reuse the tile pointers only for the odd row just below the even row
+    \ drawn last
+    LDA cy : AND #1 : AND cvalid : BEQ cw1c
+    LDA lastcy : CLC : ADC #1 : CMP cy : BEQ cw1d
+.cw1c
+    LDA #0 : STA cvalid
+.cw1d
+    LDX #0
+.cw2
+    STX ccnt
+    LDA cy : AND #1 : AND cvalid : BEQ cw3
+    LDA csrcl,X : CLC : ADC #32 : STA src \ odd row: same tile, lower half
+    LDA csrch,X : ADC #0 : STA src+1
+    JMP cw5
+.cw3
+    CPX #0 : BEQ cw3a
+    LDA cxl : AND #3 : BEQ cw3a
+    LDA src : CLC : ADC #8 : STA src      \ next 8 bytes of the same tile
+    BCC cw4 : INC src+1 : JMP cw4
+.cw3a
+    JSR cellsrc
+.cw4
+    LDX ccnt
+    LDA src : STA csrcl,X : LDA src+1 : STA csrch,X
+.cw5
+    JSR copy8
+    LDX ccnt : INX : CPX ncols : BEQ cw7
+    LDA scr : CLC : ADC #8 : STA scr
+    BCC cw6
+    LDA scr+1 : ADC #0
+    CMP #&80 : BCC cw5a
+    SBC #&50
+.cw5a
+    STA scr+1
+.cw6
+    INC cxl : BNE cw6a : INC cxh
+.cw6a
+    JMP cw2
+.cw7
+    LDA cy : STA lastcy
+    AND #1 : EOR #1 : STA cvalid          \ after an even row the next can reuse
+    INC crow
+    JMP cw1
+.cw8
+.cw9
+    RTS
+
+\ how many playfield rows the beam has finished this TV frame (one to spare).
+\ User VIA T2 counts down from &FFFF from the vsync handler; it starts a
+\ little after the vsync itself, so this can only come out too small.
+.beamrow
+    LDA UVIA+9 : EOR #&FF                 \ 256 us (4 lines) units since vsync
+    CMP #64 : BCS br9                     \ past line 256: the playfield is done
+    ASL A : ASL A                         \ lines
+    CLC : ADC sline : SEC : SBC #40 : BCC br0   \ less where it starts (40 - sline)
+    LSR A : LSR A : LSR A
+    SEC : SBC #1 : BCS br1
+.br0
+    LDA #0
+.br1
+    RTS
+.br9
+    LDA #31
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ The strips for the next picture.  The game runs at 25 frames a second, so
+\ each picture is on screen for two TV frames; setcrtc switches to the next
+\ one straight after the second vsync.  So: wait for the last TV frame of
+\ this picture, then draw each strip just after the beam has finished with
+\ that memory.  By the switch every strip is in place.
+\ ---------------------------------------------------------------------------
+.strips
+    LDA camy : STA dispy
+    LDA #0 : STA rowdefer
+    LDA ncamy : SEC : SBC camy : BEQ sq1 : BMI squp
+    \ down a row: the new bottom row is the window's row 31, never on screen
+    \ after the switch - but its memory is the top row on screen until then,
+    \ so it is drawn after the switch (colrest)
+    CMP #2 : BCS sqall                       \ (more than a row: a jump)
+    LDA ncamy : STA camy : LDA ncamyh : STA camyh
+    INC rowdefer
+    JMP sq1
+.squp
+    \ up: the new top row goes in the ring's spare row, never on screen: now
+.sqall
+    JSR exposerows
+.sq1
+    JSR early                    \ (bank B: the police move in any time left over)
+.sq1w
+    LDA vcount : SEC : SBC lastv : BEQ sq1w  \ (0: still the first TV frame)
+    JSR colsetup
+    JSR colfollow
+    JMP stripfix
+
+\ wait until the beam has finished screen row A-1 (or it's time to switch)
+.waitrow
+    STA brow
+.wr1
+    LDA vcount : SEC : SBC lastv : CMP #2 : BCS wr9   \ late: no more waiting
+    JSR beamrow : CMP brow : BCC wr1
+.wr9
+    RTS
+
+\ the new columns, row by row in the order the beam shows their memory now
+.colfollow
+    LDA ncols : BEQ cg9
+    LDA #0 : STA cvalid : STA cd : STA npend
+    LDA ncamy : SEC : SBC dispy : CLC : ADC cdir : STA cbase
+.cg1
+    LDA cd : SEC : SBC cbase : AND #31 : STA crow   \ the window row it is for
+    CMP #31 : BNE cg0
+    LDA rowdefer : BNE cg3                   \ (that whole row comes later)
+.cg0
+    LDX crow : LDA #1 : STA pend,X
+    LDA cd : CMP #31 : BEQ cg2               \ (row 31 is never shown)
+    CMP #FOLLOWROWS : BCC cg1a
+    LDA crow : CMP #16 : BCC cg1b            \ high on the new screen: not later
+    INC npend : JMP cg3                      \ low on both: after the switch
+.cg1b
+    LDA cd
+
+.cg1a
+    CLC : ADC #1 : JSR waitrow               \ wait for the beam to finish it
+.cg2
+    LDA crow : CLC : ADC #1 : JSR colrows
+.cg3
+    INC cd : LDA cd : CMP #32 : BNE cg1
+.cg9
+    RTS
+
+\ start of a frame (after the player): the low rows left over, drawn while the
+\ beam is still near the top; and the cars they painted over
+.colrest
+    LDA #0 : STA erow : STA ecol
+    LDA rowdefer : BEQ cr1x
+    LDA #0 : STA rowdefer
+    LDA camy : CLC : ADC #31 : STA cy
+    JSR noterow : JSR drawrow                \ the new bottom row (off screen)
+.cr1x
+    LDA npend : BEQ cr2x
+    LDA #0 : STA crow : STA cvalid : STA npend
+    LDA #32 : JSR colrows
+    JSR notecols
+.cr2x
+    LDA erow : ORA ecol : BEQ cr9x
+    JMP stripfix
+.cr9x
+    RTS
+
+FOLLOWROWS = 24          \ screen rows drawn behind the beam before the switch
+
+.noterow
+    \ (rows kept relative to the camera, + 16: no wrapping at 256)
+    LDA erow : BNE nr1
+    INC erow
+    LDA cy : SEC : SBC ncamy : CLC : ADC #16 : STA ermin : STA ermax : RTS
+.nr1
+    LDA cy : SEC : SBC ncamy : CLC : ADC #16
+    CMP ermin : BCS nr2
+    STA ermin
+.nr2
+    CMP ermax : BCC nr3
+    STA ermax
+.nr3
+    RTS
+
+.notecol
+    LDA ecol : BNE nc1
+    INC ecol
+    LDA cxl : STA ecminl : STA ecmaxl
+    LDA cxh : STA ecminh : STA ecmaxh : RTS
+.nc1
+    LDA cxl : CMP ecminl : LDA cxh : SBC ecminh : BCS nc2   \ cx < min?
+    LDA cxl : STA ecminl : LDA cxh : STA ecminh
+.nc2
+    LDA ecmaxl : CMP cxl : LDA ecmaxh : SBC cxh : BCS nc3   \ max < cx?
+    LDA cxl : STA ecmaxl : LDA cxh : STA ecmaxh
+.nc3
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ Camera.  The car can move about in a box in the middle of the screen
+\ (the dead zone) without the screen scrolling; past the edge of the box
+\ the camera follows, easing in.  At speed it also looks ahead, and the
+\ look-ahead builds up and dies away gradually so turning doesn't jerk it.
+\ ---------------------------------------------------------------------------
+DZX = 8          \ dead zone: 8 bytes (16 pixels) each side of the middle
+DZY = 20         \ and 20 lines above and below
+CAMXMAX = (MAPW+2*XMARGIN)*4 - 80
+CENTX = 40       \ middle of the screen: camera x + 40 bytes
+CENTY = 124      \ middle of the playfield (all 240 lines show now), a little low
+                 \ (on a real Beeb it starts ~25 lines lower than the model: ~line 88)
+
+\ start: centre the camera on the car
+.camtarget
+    LDA sbxl : CLC : ADC #2 : STA dl : LDA sbxh : ADC #0 : STA dh
+    LDA dl : SEC : SBC #CENTX : STA tgxl : LDA dh : SBC #0 : STA tgxh
+    JSR clampx
+    LDA spyl : CLC : ADC #8 : STA dl : LDA spyh : ADC #0 : STA dh
+    LDA dl : SEC : SBC #CENTY : STA tgll : LDA dh : SBC #0 : STA tglh
+    LDA tgxl : STA ncamxl : LDA tgxh : STA ncamxh
+    LDA tgll : STA ncll : LDA tglh : STA nclh
+    JSR clampy
+    LDA ncll : STA tgll : LDA nclh : STA tglh
+    LDA #0 : STA lkx : STA lky
+    RTS
+
+.clampx                          \ tgx into 0..CAMXMAX (more than 255 now)
+    LDA tgxh : BMI clx1
+    CMP #HI(CAMXMAX) : BCC clx9 : BNE clx2
+    LDA tgxl : CMP #LO(CAMXMAX)+1 : BCC clx9
+.clx2
+    LDA #LO(CAMXMAX) : STA tgxl : LDA #HI(CAMXMAX) : STA tgxh : RTS
+.clx1
+    LDA #0 : STA tgxl : STA tgxh
+.clx9
+    RTS
+
+.clampy                          \ ncl into 0..CAMMAX
+    LDA nclh : BMI cly1
+    CMP #HI(CAMMAX) : BCC cly9 : BNE cly2
+    LDA ncll : CMP #LO(CAMMAX) : BCC cly9
+.cly2
+    LDA #LO(CAMMAX) : STA ncll : LDA #HI(CAMMAX) : STA nclh : RTS
+.cly1
+    LDA #0 : STA ncll : STA nclh
+.cly9
+    RTS
+
+\ arithmetic shift right
+.asr1
+    CMP #&80 : ROR A : RTS
+
+\ A = cur + (desired - cur)/8, at least one step: cur in X (zero page), desired in A
+.ease
+    SEC : SBC 0,X : STA tmp           \ diff
+    BEQ ea9
+    JSR asr1 : JSR asr1 : JSR asr1
+    BNE ea1
+    LDA #1 : BIT tmp : BPL ea1
+    LDA #&FF
+.ea1
+    CLC : ADC 0,X : STA 0,X
+.ea9
+    RTS
+
+.camera
+    \ wanted look-ahead: none when slow, else vx/8 bytes and vy*3/8 lines
+    LDA #0 : STA tmp3 : STA tmp4
+    LDA ps : BPL cm0 : EOR #&FF : CLC : ADC #1
+.cm0
+    CMP #48 : BCC cm1
+    LDA vx : JSR asr1 : JSR asr1 : JSR asr1 : STA tmp3
+    LDA vy : JSR asr1 : STA tmp4                 \ vy/2
+    JSR asr1 : JSR asr1 : STA tmp                 \ vy/8
+    LDA tmp4 : SEC : SBC tmp : STA tmp4          \ 3vy/8
+.cm1
+    LDX #lkx : LDA tmp3 : JSR ease
+    LDX #lky : LDA tmp4 : JSR ease
+    \ ---- x: d = car middle + look-ahead - (camera + 40)
+    LDA sbxl : CLC : ADC #2 : STA dl : LDA sbxh : ADC #0 : STA dh
+    LDA lkx : JSR sext
+    CLC : ADC dl : STA dl : LDA dh : ADC sgn : STA dh
+    LDA ncamxl : CLC : ADC #CENTX : STA tmp : LDA ncamxh : ADC #0 : STA tmp2
+    LDA dl : SEC : SBC tmp : STA dl : LDA dh : SBC tmp2 : STA dh
+    LDA #DZX : LDY #2 : JSR zonestep              \ -> A = signed step (at most 2: the car does 1.75)
+    JSR sext
+    CLC : ADC ncamxl : STA tgxl : LDA ncamxh : ADC sgn : STA tgxh
+    JSR clampx
+    LDA tgxl : STA ncamxl : LDA tgxh : STA ncamxh
+    \ ---- y: d = car middle line + look-ahead - (camera line + 131)
+    LDA spyl : CLC : ADC #8 : STA dl : LDA spyh : ADC #0 : STA dh
+    LDA lky : JSR sext
+    CLC : ADC dl : STA dl : LDA dh : ADC sgn : STA dh
+    LDA ncll : CLC : ADC #CENTY : STA tmp : LDA nclh : ADC #0 : STA tmp2
+    LDA dl : SEC : SBC tmp : STA dl : LDA dh : SBC tmp2 : STA dh
+    LDA #DZY : LDY #8 : JSR zonestep
+    JSR sext
+    CLC : ADC ncll : STA ncll : LDA nclh : ADC sgn : STA nclh
+    JSR clampy
+    JMP lines2rows
+
+\ how far to move: d (16-bit signed) outside a dead zone of A each side.
+\ Step = (distance past the zone)/4 + 1, at most Y.  Returns signed A.
+.zonestep
+    STA tmp : STY tmp2
+    LDA dh : BMI zs5
+    BNE zs1                          \ far away: full step
+    LDA dl : CMP tmp : BCC zs9 : BEQ zs9
+    SEC : SBC tmp : LSR A : LSR A : CLC : ADC #1
+    CMP tmp2 : BCC zs2
+.zs1
+    LDA tmp2
+.zs2
+    RTS
+.zs5
+    \ negative: negate and do the same
+    LDA dl : EOR #&FF : CLC : ADC #1 : STA dl
+    LDA dh : EOR #&FF : ADC #0 : BNE zs6
+    LDA dl : CMP tmp : BCC zs9 : BEQ zs9
+    SEC : SBC tmp : LSR A : LSR A : CLC : ADC #1
+    CMP tmp2 : BCC zs7
+.zs6
+    LDA tmp2
+.zs7
+    EOR #&FF : CLC : ADC #1
+    RTS
+.zs9
+    LDA #0
+    RTS
+

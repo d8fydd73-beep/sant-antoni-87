@@ -1,0 +1,1237 @@
+\ ===========================================================================
+\ VICE87 - a top-down car-crime game for the BBC Micro, as a sideways ROM.
+\ "GTA reimagined as if it had been made in 1987".  (C)2026 D8fydd-Beep.
+\
+\ Start it with *VICE87.  It never takes over at BREAK: if it is entered
+\ any other way (BREAK, power on) it hands straight over to BASIC.
+\
+\ Development build 0.1: the scrolling island city, walking and driving
+\ GTA-style, getting into and out of parked cars.
+\ BeebAsm syntax (handlers assembled at their RAM address and copied there).
+\ ===========================================================================
+
+INCLUDE "defs87.6502"
+
+\ ===========================================================================
+\ RAM-resident handlers (assembled at &0700, stored in the ROM, copied down):
+\ other ROMs may be paged in when an interrupt arrives.
+\ ===========================================================================
+ORG HANDLERS
+.hstart
+.event
+    PHP
+    CMP #4 : BNE ev1
+    INC vcount
+    PHA : LDA rupt : BEQ ev0
+    JSR splitA
+.ev0
+    PLA
+.ev1
+    PLP
+    RTS
+
+\ Smooth vertical scrolling: two CRTC cycles in every TV frame.
+\   cycle A: 8 rows = 2 rows of status panel, border, vsync (row VSROW), border,
+\            then 8-line extra lines (R5)
+\   cycle B: the 30-row playfield, then 'line' extra lines (R5); R6 = 31
+\ 8*8 + (8-line) + 30*8 + line = 312 lines.
+.splitA                          \ at vsync, during cycle A (row 4)
+    LDA rupt : CMP #2 : BEQ sa0
+    LDA #4 : STA CRTC : LDA #7 : STA CRTC+1
+.sa0
+    LDA #1 : STA rupt
+    LDA #7 : STA CRTC : LDA #127 : STA CRTC+1
+    LDA #5 : STA CRTC : LDA #8 : SEC : SBC sline : STA CRTC+1
+    LDA #12 : STA CRTC : LDA pfh : STA CRTC+1
+    LDA #13 : STA CRTC : LDA pfl : STA CRTC+1
+    LDA #0 : STA stage
+    LDA #&FF : STA UVIA+8 : STA UVIA+9    \ T2 from &FFFF: time since vsync
+    \ the first split as soon as the playfield (cycle B) has begun: cycle A
+    \ has 32 lines after the vsync plus 8-line extra lines, then 3 to spare.
+    \ (Nothing is blanked: cycle A's rows after the panel are black RAM.)
+    LDA #STAGE1L : SEC : SBC sline        \ lines to wait
+    PHA
+    ASL A : ASL A : ASL A : ASL A : ASL A : ASL A
+    STA UVIA+4                            \ x 64 us a line
+    PLA : LSR A : LSR A : STA UVIA+5
+    RTS
+
+.irq2
+    LDA UVIA+13 : AND #&40 : BNE iq1
+    JMP (oldirq)
+.iq1
+    LDA UVIA+4
+    LDA stage : BNE iq2
+    LDA #4 : STA CRTC : LDA #29 : STA CRTC+1
+    LDA #5 : STA CRTC : LDA sline : STA CRTC+1
+    LDA #12 : STA CRTC : LDA #HI(PANELCR) : STA CRTC+1
+    LDA #13 : STA CRTC : LDA #LO(PANELCR) : STA CRTC+1
+    INC stage
+    LDA #LO(T1_STAGE2) : STA UVIA+4 : LDA #HI(T1_STAGE2) : STA UVIA+5
+    LDA &FC : RTI
+.iq2
+    LDA #7 : STA CRTC : LDA #VSROW : STA CRTC+1
+    LDA #2 : STA stage            \ (not 0: a late setcrtc must not touch R12/R13
+                                  \  now - they hold the panel's address)
+    LDA &FC : RTI
+
+\ call fartgt in bank farbk and come back to whichever bank we're in
+\ (A, X, Y in; A, X, Y and flags out) - for the third bank, C
+.farX
+    STA farsa
+    LDA &F4 : PHA
+    LDA farbk : STA &F4 : STA &FE30
+    LDA farsa
+    JSR farj
+    PHP : STA farsa
+    PLA : STA farsf
+    PLA : STA &F4 : STA &FE30
+    LDA farsf : PHA : LDA farsa : PLP
+    RTS
+.hend
+HSIZE = hend - hstart
+ASSERT HSIZE <= 256
+
+\ ---- the cross-bank code, assembled at FARCODE and copied there ----
+ORG FARCODE
+.fstart
+.bankA  EQUB 0
+.bankB  EQUB 0
+.bankC  EQUB 0
+.farbk  EQUB 0
+.fartgt EQUW 0
+.farB                                    \ call fartgt in bank B (A, X, Y in;
+    PHA                                  \ A, X, Y and flags back out)
+    LDA bankB : STA &F4 : STA &FE30      \ (&F4 first: an interrupt pages
+    PLA                                  \  back whatever &F4 says)
+    JSR farj
+    PHP : PHA
+    LDA bankA : STA &F4 : STA &FE30
+    PLA : PLP
+    RTS
+.farA                                    \ the same, from bank B into bank A
+    PHA
+    LDA bankA : STA &F4 : STA &FE30
+    PLA
+    JSR farj
+    PHP : PHA
+    LDA bankB : STA &F4 : STA &FE30
+    PLA : PLP
+    RTS
+.farj
+    JMP (fartgt)
+.mapbk  EQUB 0, 0, 0, 0                   \ Sant Antoni: the four map banks
+.maprd                                   \ one map byte: bank patched in, row in mrd+2
+    LDA #0 : STA &F4 : STA &FE30
+.mrd
+    LDA &8100,X : TAY
+    LDA bankA : STA &F4 : STA &FE30
+    TYA : RTS
+.fetchcp                                 \ 64 bytes of bank B or C at src -> SPRBUF+X-63..X
+    LDA #0 : STA &F4 : STA &FE30         \ (the bank: fetchb puts it in)
+    LDY #63
+.fbl1
+    LDA (src),Y : STA SPRBUF,X : DEX : DEY : BPL fbl1
+    LDA bankA : STA &F4 : STA &FE30
+    RTS
+.fend
+FSIZE = fend - fstart
+ASSERT FSIZE <= 128
+
+
+\ ===========================================================================
+\ The ROM
+\ ===========================================================================
+ORG &8000
+GUARD &C000
+.romstart
+    JMP lang
+    JMP service
+    EQUB &C2                     \ language + service entries, 6502 code
+    EQUB copyright - romstart
+    EQUB 1
+.title
+    EQUS "VICE87", 0
+    EQUS "0.20.1"
+.copyright
+    EQUS 0, "(C)2026 D8fydd-Beep", 0
+
+.service
+    CMP #4 : BEQ svcmd
+    CMP #9 : BEQ svhelp
+    RTS
+
+\ ---- *HELP: show our name ----
+.svhelp
+    PHA : TXA : PHA : TYA : PHA
+    LDX #0
+.sh1
+    LDA helptxt,X : BEQ sh2
+    JSR oswrch : INX : BNE sh1
+.sh2
+    PLA : TAY : PLA : TAX : PLA
+    RTS
+.helptxt
+    EQUB 13, 10 : EQUS "VICE87 0.20.1 - type *VICE87 to play" : EQUB 13, 10, 0
+
+\ ---- *VICE87: start the game ----
+.svcmd
+    PHA : TXA : PHA : TYA : PHA
+    LDX #0
+.sv1x
+    LDA (&F2),Y
+    CMP #'a' : BCC sv2x
+    CMP #'z'+1 : BCS sv2x
+    AND #&DF                     \ upper-case letters only
+.sv2x
+    CMP cmdname,X : BNE svnox
+    INY : INX : CPX #6 : BNE sv1x
+    LDA (&F2),Y
+    CMP #13 : BEQ svyesx
+    CMP #' ' : BNE svnox
+.svyesx
+    LDA #MAGIC1 : STA magic : LDA #MAGIC2 : STA magic+1
+    LDA #142 : LDX &F4 : JMP osbyte      \ become the language: never returns
+.svnox
+    PLA : TAY : PLA : TAX : PLA
+    RTS
+.cmdname EQUS "VICE87"
+
+\ ---- language entry ----
+.lang
+    LDX #&FF : TXS
+    LDA magic : CMP #MAGIC1 : BNE tobasic
+    LDA magic+1 : CMP #MAGIC2 : BNE tobasic
+    LDA #0 : STA magic : STA magic+1     \ so BREAK goes back to BASIC
+    JMP start
+
+\ entered at BREAK or power-on: find BASIC and start it instead
+.tobasic
+    LDX #15
+.tb1
+    CPX &F4 : BEQ tb4
+    LDA ROMTYPES,X : AND #&40 : BEQ tb4  \ not a language
+    STX tmp
+    LDA #9 : STA &F6 : LDA #&80 : STA &F7
+    LDY #0
+.tb2
+    STY tmp2
+    LDY tmp : JSR osrdrm
+    LDY tmp2 : CMP basicname,Y : BNE tb3
+    INC &F6
+    INY : CPY #5 : BNE tb2
+    LDX tmp : LDA #142 : JMP osbyte
+.tb3
+    LDX tmp
+.tb4
+    DEX : BPL tb1
+    \ no BASIC found: say so and wait for BREAK
+    LDX #0
+.tb5
+    LDA nobasic,X : BEQ tb6
+    JSR oswrch : INX : BNE tb5
+.tb6
+    JMP tb6
+.basicname EQUS "BASIC"
+.nobankb EQUS 13, 10, "VICE87B/C missing.", 13, 10, 0
+.nobasic EQUS "No BASIC", 13, 10, 0
+
+\ ===========================================================================
+\ Start
+\ ===========================================================================
+.start
+    LDX #&FF : TXS
+    SEI
+    LDX #0 : TXA                          \ game, scrolling and object state
+.clr1                                     \ starts at zero, whatever was in memory
+    STA &0F00,X : STA &1000,X : STA &1500,X : STA &1600,X
+    INX : BNE clr1
+    LDA #LO(start) : STA BRKV : LDA #HI(start) : STA BRKV+1
+    LDA #0 : STA rupt
+    CLI
+    JSR findb : BCC st0                        \ banks B, C ... there? (and the
+                                               \  handlers copied down from C)
+    LDX #0
+.stb
+    LDA nobankb,X : BEQ stc
+    JSR oswrch : INX : BNE stb
+.stc
+    JMP tobasic
+.st0
+    LDA #LO(event) : STA EVNTV : LDA #HI(event) : STA EVNTV+1
+    LDA #229 : LDX #1 : LDY #0 : JSR osbyte    \ ESCAPE is just a key
+    LDA #14 : LDX #4 : JSR osbyte              \ vsync event on
+    LDA #22 : JSR oswrch : LDA #2 : JSR oswrch \ MODE 2
+    LDX #0
+.st1
+    LDA initvdu,X : CMP #&FF : BEQ st2
+    JSR oswrch : INX : BNE st1
+.st2
+    LDA bankC : STA farbk                      \ the lookup tables (bank C)
+    LDA #&4B : STA fartgt : LDA #&80 : STA fartgt+1 : JSR farX
+    JSR makeoff
+    JSR initobjs
+    \ Sant Antoni: you start on foot on the harbour front, off the ferry
+    LDA #&80 : STA pxl : LDA #STARTX+XMARGIN : STA pxh
+    LDA #&80 : STA pyl : LDA #STARTY+MARGIN : STA pyh
+    LDA #4 : STA ph
+    LDA #0 : STA ps : STA vx : STA vy : STA turnt : STA mode : STA pfrm : STA animt
+    STA keys : STA keysold : STA pcol
+    LDA #&FF : STA lastgx
+    JSR spritepos
+    JSR camtarget
+    LDA tgxl : STA camxl : STA ncamxl
+    LDA tgxh : STA camxh : STA ncamxh
+    LDA tgll : STA ncll : LDA tglh : STA nclh
+    JSR lines2rows
+    LDA ncamy : STA camy : LDA ncamyh : STA camyh
+    JSR redraw
+    JSR needall
+    JSR newgame
+    JSR clearpanel
+    JSR titlemsg
+    JSR setcrtc
+    JSR startsplit
+.main
+    JSR waitframe
+    JSR setcrtc
+    JSR syncplayer
+    JSR sprites                  \ the player, before the beam gets to him
+    JSR colrest                  \ the last few new-column cells (low on screen)
+    JSR readkeys
+    LDA paused : BNE mpz         \ (P: paused - only the panel, and P again)
+    JSR player
+    JSR spritepos
+    JSR camera
+.mpz
+    JSR game
+    LDA paused : BNE main
+    JSR strips                   \ the next picture's new rows and columns
+    JSR late                     \ (bank B: the police drive, if there's time)
+    JMP main
+
+.initvdu
+    EQUB 23,1,0,0,0,0,0,0,0,0
+    EQUB 19,8,0,0,0,0
+    EQUB &FF
+
+.startsplit
+    SEI
+    LDA IRQ2V : STA oldirq : LDA IRQ2V+1 : STA oldirq+1
+    LDA #LO(irq2) : STA IRQ2V : LDA #HI(irq2) : STA IRQ2V+1
+    LDA UVIA+11 : AND #&3F : STA UVIA+11
+    LDA #&7F : STA UVIA+14
+    LDA #&C0 : STA UVIA+14
+    LDA #6 : STA CRTC : LDA #31 : STA CRTC+1     \ every row shown, always:
+    LDA #8 : STA CRTC : LDA #&C0 : STA CRTC+1    \ no blanking (the rows after
+                                                  \ the panel are black RAM)
+    LDA #2 : STA rupt
+    CLI
+    RTS
+
+\ ===========================================================================
+\ Status panel
+\ ===========================================================================
+.clearpanel
+    LDA #LO(CYCA) : STA scr : LDA #HI(CYCA) : STA scr+1
+    LDX #CYCAPAGES : LDY #0 : LDA #0
+.cp1
+    STA (scr),Y : INY : BNE cp1
+    INC scr+1 : DEX : BNE cp1
+    LDA #0 : STA pcolr
+    JMP hudclear
+
+.showmode                                 \ (the panel follows the mode itself)
+    RTS
+
+
+INCLUDE "seg_wait_tables.6502"
+INCLUDE "seg_engine.6502"
+
+\ ===========================================================================
+\ Keys
+\ ===========================================================================
+.readkeys
+    LDA keys : STA keysold
+    LDA #0 : STA keys
+    LDX #&BD : JSR key : BNE rk1          \ X: turn right
+    LDA keys : ORA #1 : STA keys
+.rk1
+    LDX #&97 : JSR key : BNE rk2          \ /: back / brake
+    LDA keys : ORA #2 : STA keys
+.rk2
+    LDX #&9E : JSR key : BNE rk3          \ Z: turn left
+    LDA keys : ORA #4 : STA keys
+.rk3
+    LDX #&B7 : JSR key : BNE rk4          \ :: forward
+    LDA keys : ORA #8 : STA keys
+.rk4
+    LDX #&B6 : JSR key : BNE rk5          \ RETURN: in / out
+    LDA keys : ORA #16 : STA keys
+.rk5
+    LDX #&9D : JSR key : BNE rk6          \ SPACE: handbrake
+    LDA keys : ORA #32 : STA keys
+.rk6
+    LDA keys : ORA joyk : STA keys        \ (the joystick's keys: bank C reads it)
+    LDA keysold : AND #16 : EOR #16 : AND keys : STA retp
+    RTS
+
+.key
+    LDY #&FF : LDA #129 : JSR osbyte
+    CPX #&FF
+    RTS
+
+\ ===========================================================================
+\ The player
+\ ===========================================================================
+MAXV = 112
+MAXREV = 40
+
+.player
+    LDA retp : BEQ pl2
+    LDA mode : BNE pl1
+    JSR getin
+    JMP pl2
+.pl1
+    JSR getout
+.pl2
+    LDA mode : BEQ pl3
+    LDA #176 : STA blim
+    JMP drive
+.pl3
+    LDA #112 : STA blim
+    JMP walk
+
+\ ---- on foot: turn on the spot, run forward, step back ----
+.walk
+    LDA #C_FOOT : STA fitmask
+    LDA keys : AND #4 : BEQ wk1
+    DEC ph
+.wk1
+    LDA keys : AND #1 : BEQ wk2
+    INC ph
+.wk2
+    LDA ph : AND #15 : STA ph
+    LDA keys : AND #8 : BEQ wk4
+    LDA ps : CLC : ADC #10 : CMP #FOOTMAX : BCC wk3 : BMI wk3
+    LDA #FOOTMAX
+.wk3
+    JMP wk8
+.wk4
+    LDA keys : AND #2 : BEQ wk6
+    LDA ps : SEC : SBC #10 : BPL wk8
+    CMP #256-FOOTBACK : BCS wk8
+    LDA #256-FOOTBACK : JMP wk8
+.wk6
+    LDA #0                                \ people stop at once
+.wk8
+    STA ps
+    \ walking animation: swap feet every 4 frames while moving
+    LDA ps : BEQ wk9
+    INC animt : LDA animt : AND #3 : BNE wk9
+    LDA pfrm : EOR #1 : STA pfrm
+.wk9
+    JMP dv8                               \ move like the car does
+
+\ ---- RETURN on foot: get into a parked car close by ----
+.getin
+    LDX #NOBJ-1
+.gi1
+    LDA OTYPE,X : CMP #OB_CAR : BEQ gi1a
+    CMP #OB_TRAF : BEQ P%+5 : JMP gi8
+.gi1a
+    LDA pxl : SEC : SBC OXL,X : STA dl : LDA pxh : SBC OXH,X : STA dh
+    JSR absd : LDA dh : BEQ P%+5 : JMP gi8 : LDA dl : CMP #224 : BCC P%+5 : JMP gi8
+    LDA pyl : SEC : SBC OYL,X : STA dl : LDA pyh : SBC OYH,X : STA dh
+    JSR absd : LDA dh : BNE gi8 : LDA dl : CMP #224 : BCS gi8
+    CPX jcar : BNE gi4
+    LDA jbroke : BEQ gi4                  \ (broken down: it won't start)
+    JMP gi8
+.gi4
+    LDA OTYPE,X : CMP #OB_CAR : BNE gi5
+    LDA OLOCK,X : BEQ gi5
+    STX pickreq                           \ locked: pick it (bank C)
+    RTS
+.gi5
+    \ in we get
+    STX lastcar                           \ (bank C keeps track of where cars live)
+    LDA OXL,X : STA pxl : LDA OXH,X : STA pxh
+    LDA OYL,X : STA pyl : LDA OYH,X : STA pyh
+    LDA OH,X : STA ph : LDA OCOL,X : STA pcol
+    LDA ODMG,X : STA pdmg
+    LDA #0 : STA pjob
+    LDA OTYPE,X : CMP #OB_TRAF : BNE gi6
+    INC jacked                            \ (a car from the traffic: the driver's pulled out)
+.gi6
+    CPX jcar : BNE gi7
+    INC pjob
+.gi7
+    LDA #OB_NONE : STA OTYPE,X            \ (its old picture is restored next frame)
+    LDA #0 : STA ps
+    LDA #1 : STA mode
+    JMP showmode
+.gi8
+    DEX : BEQ gi9
+    JMP gi1
+.gi9
+    RTS
+
+\ ---- RETURN in a car (nearly stopped): get out at the side ----
+.getout
+    LDA ps : BPL go0 : EOR #&FF : CLC : ADC #1
+.go0
+    CMP #16 : BCC P%+5 : JMP go9
+    LDA ph : CLC : ADC #4 : AND #15 : JSR trydoor    \ the driver's side first (the right:
+    BCC go1                                          \  a British car)
+    LDA ph : CLC : ADC #12 : AND #15 : JSR trydoor   \ then the left
+    BCS go9
+.go1
+    \ the car stays where it is, parked
+    LDX #NOBJ-1
+.go2
+    LDA OTYPE,X : ORA ODRAWN,X : BEQ go3    \ (free, and its old picture gone)
+    DEX : BNE go2
+    JMP go4                                \ no room: the car just goes
+.go3
+    LDA #OB_CAR : STA OTYPE,X
+    STX lastcar
+    LDA pxl : STA OXL,X : LDA pxh : STA OXH,X
+    LDA pyl : STA OYL,X : LDA pyh : STA OYH,X
+    LDA ph : STA OH,X : LDA pcol : STA OCOL,X
+    LDA pdmg : STA ODMG,X
+    LDA pjob : BEQ go3a
+    STX jcar                               \ the job car, parked here now
+.go3a
+    LDA #0 : STA ODRAWN,X
+    LDA #1 : STA ONEED,X
+.go4
+    LDA nxl : STA pxl : LDA nxh : STA pxh
+    LDA nyl : STA pyl : LDA nyh : STA pyh
+    LDA #0 : STA ps : STA mode : STA pfrm : STA pjob
+    JMP showmode
+.go9
+    RTS
+
+\ can the player stand 10.5 units out from the car in direction A?
+\ carry clear = yes (position left in nx, ny)
+.trydoor
+    STA tb                                   \ 7 units, then another 3.5
+    TAX : LDA frontx,X : JSR sext
+    CLC : ADC pxl : STA nxl : LDA pxh : ADC sgn : STA nxh
+    LDX tb : LDA frontx,X : JSR asr1 : JSR sext
+    CLC : ADC nxl : STA nxl : LDA nxh : ADC sgn : STA nxh
+    LDX tb : LDA fronty,X : JSR sext
+    CLC : ADC pyl : STA nyl : LDA pyh : ADC sgn : STA nyh
+    LDX tb : LDA fronty,X : JSR asr1 : JSR sext
+    CLC : ADC nyl : STA nyl : LDA nyh : ADC sgn : STA nyh
+    LDA #C_FOOT : STA fitmask
+    LDA #0 : STA tmp4 : JSR fitpt            \ just the spot itself
+    BCS td9
+    LDA #112 : STA blim
+    JSR blockobj
+.td9
+    RTS
+
+\ ---- other cars in the way?  carry set = blocked (checks nx, ny) ----
+.blockobj
+    LDX #NOBJ-1
+.bo1
+    CPX selfobj : BNE P%+5 : JMP bo8
+    LDA OTYPE,X : CMP #OB_CAR : BEQ bo2
+    CMP #OB_COP : BEQ bo2
+    CMP #OB_TRAF : BEQ bo2
+    CMP #OB_WRECK : BEQ bo2
+    CMP #OB_TRAILER : BEQ bo2
+    CMP #OB_PCAR : BEQ P%+5 : JMP bo8
+.bo2
+    LDA nxl : SEC : SBC OXL,X : STA dl : LDA nxh : SBC OXH,X : STA dh
+    JSR absd : LDA dh : BEQ P%+5 : JMP bo8 : LDA dl : CMP blim : BCC P%+5 : JMP bo8
+    STA bnx
+    LDA nyl : SEC : SBC OYL,X : STA dl : LDA nyh : SBC OYH,X : STA dh
+    JSR absd : LDA dh : BNE bo8 : LDA dl : CMP blim : BCS bo8
+    \ already this close (two cars touching)?  Then moving away is allowed
+    CLC : ADC bnx : STA bnx : LDA #0 : ROL A : STA bny     \ (new |dx| + |dy|, 9 bits)
+    LDA pxl : SEC : SBC OXL,X : STA dl : LDA pxh : SBC OXH,X : STA dh
+    JSR absd : LDA dh : BNE bo5 : LDA dl : CMP blim : BCS bo5
+    STA bo_t
+    LDA pyl : SEC : SBC OYL,X : STA dl : LDA pyh : SBC OYH,X : STA dh
+    JSR absd : LDA dh : BNE bo5 : LDA dl : CMP blim : BCS bo5
+    CLC : ADC bo_t : STA bo_t : LDA #0 : ROL A       \ (old |dx| + |dy|)
+    CMP bny : BCC bo8 : BNE bo5
+    LDA bo_t : CMP bnx : BCC bo8 : BEQ bo8           \ (no nearer: let it go)
+.bo5
+    LDA selfobj : BNE bo6
+    STX bumpobj                          \ (what the player ran into)
+    JMP bo7
+.bo6
+    CPX #0 : BNE bo7
+    STA copbump                          \ (a police car ran into the player)
+.bo7
+    SEC : RTS
+.bo8
+    DEX : BMI P%+5 : JMP bo1
+    CLC : RTS
+
+\ dl/dh = |dl/dh|
+.absd
+    LDA dh : BPL ab1
+    LDA dl : EOR #&FF : CLC : ADC #1 : STA dl
+    LDA dh : EOR #&FF : ADC #0 : STA dh
+.ab1
+    RTS
+
+INCLUDE "seg_drive.6502"
+INCLUDE "seg_phys.6502"
+
+\ sprite position of the player: sbx = x/64 - 2 bytes, spy = y/16 - 8 rows
+.spritepos
+    LDA pxl : STA tmp : LDA pxh : JSR xtobyte : STA sbxl : STX sbxh
+    LDA pyl : STA tmp : LDA pyh : JSR ytoline : STA spyl : STX spyh
+    LDA #16 : STA srows
+    RTS
+
+\ x (tmp = low, A = high) -> sprite byte column (A low, X high)
+.xtobyte
+    STA tmp2 : LDA tmp
+    LSR tmp2 : ROR A : LSR tmp2 : ROR A : LSR tmp2 : ROR A
+    LSR tmp2 : ROR A : LSR tmp2 : ROR A : LSR tmp2 : ROR A
+    SEC : SBC #2 : BCS xb1 : DEC tmp2
+.xb1
+    LDX tmp2
+    RTS
+
+\ y (tmp = low, A = high) -> sprite top line (A low, X high)
+.ytoline
+    STA tmp2 : LDA tmp
+    LSR tmp2 : ROR A : LSR tmp2 : ROR A : LSR tmp2 : ROR A : LSR tmp2 : ROR A
+    SEC : SBC #8 : BCS yl1 : DEC tmp2
+.yl1
+    LDX tmp2
+    RTS
+
+\ ===========================================================================
+\ Objects
+\ ===========================================================================
+\ the player's object, slot 0
+.syncplayer
+    LDA #OB_FOOT : LDX mode : BEQ sy1
+    LDA #OB_PCAR
+.sy1
+    STA OTYPE
+    LDA pxl : STA OXL : LDA pxh : STA OXH
+    LDA pyl : STA OYL : LDA pyh : STA OYH
+    LDA ph : STA OH : LDA pcol : STA OCOL : LDA pfrm : STA OFRM
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ Sprites.  The hardware scroll leaves everything in screen memory where it
+\ is, so a parked car only needs drawing when something has painted over
+\ it: the player passing, or the map strips that scroll into view.  Only
+\ the player is put back and redrawn every frame, so he is done almost at
+\ once after vsync, before the beam reaches him.
+\ ---------------------------------------------------------------------------
+.sprites
+    \ 1. the player's last picture, and any car just taken away
+    LDA #0 : STA ovl
+    LDX #NOBJ-1
+.sp1
+    LDA ODRAWN,X : BEQ sp3
+    CPX #0 : BEQ sp2
+    LDA OTYPE,X : BNE sp3                \ (still there: parked, or one that moves)
+.sp2
+    JSR spundraw
+.sp3
+    DEX : BPL sp1
+    \ 2. parked cars that need drawing, 3. the player (first: the beam's coming)
+    JSR drawneeded
+    JSR drawplayer
+    \ 4. people and police: their last pictures off; the player again if one
+    \ of those was over him, or a parked car has to be put back.  With two or
+    \ more about, each is moved on alternate pictures (odd slots, then even)
+    \ so the frame's work stays inside the frame.
+    LDA #0 : STA altf
+    LDX #NOBJ-1
+.sp3a
+    LDA OTYPE,X : CMP #OB_PED : BCC sp3b
+    INC altf
+.sp3b
+    DEX : BNE sp3a
+    LDA altf : CMP #2 : LDA #0 : BCC sp3c
+    LDA lastv : LSR A : AND #1 : ORA #&80
+.sp3c
+    STA altf
+    \ how many can be moved on the screen in the time left (each mover's old
+    \ picture off and new one on costs a few thousand cycles): the User VIA
+    \ T2 counts down at 1MHz from &FFFF at vsync
+    LDA #1
+    LDY npend : BNE sp3d                     \ (scrolling: the map strips come first)
+    LDY rowdefer : BNE sp3d
+    LDA #3
+    LDY UVIA+9 : CPY #&F0 : BCC sp3d
+    LDA #4
+.sp3d
+    STA mbudget
+    LDY #0                                   \ the car on the tow hook goes first
+    LDA ps : BEQ sp3f
+    LDA towobj : BMI sp3f
+    LDA mbudget : CMP #2 : BCS sp3g          \ (while the map scrolls: every other
+    LDA lastv : AND #2 : BEQ sp3f            \  picture, or there's no time)
+.sp3g
+    DEC mbudget : INY
+.sp3f
+    STY towres
+    \ start with a different one each picture, so nobody always waits
+    INC spstart : LDX spstart
+    CPX #NOBJ : BCC sp3e
+    LDX #1 : STX spstart
+.sp3e
+    LDA #NOBJ-1 : STA spcnt
+.sp4
+    LDA OTYPE,X : CMP #OB_PED : BCS sp4a
+    JMP sp5
+.sp4a
+    LDA #1 : STA OSIT,X
+    CPX towobj : BNE sp4k                    \ (a car on the tow hook keeps up with
+    LDA towres : BEQ sp4k                    \  the truck: it has the first move)
+    LDA #0 : STA OSIT,X
+    JMP sp4c
+.sp4k
+    LDA ONEED,X : BEQ sp4n                   \ (painted over by new strips: first in
+    LDA mbudget : BEQ sp4m                   \  the queue, if there's time)
+    JMP sp4b
+.sp4m
+    JMP sp5
+.sp4n
+    \ not moved since it was drawn (or off the screen both times): leave it
+    STX oi : JSR objsprite : LDX oi
+    LDA ODRAWN,X : BEQ sp4u
+    LDA sbxl : CMP ODBXL,X : BNE sp4v
+    LDA sbxh : CMP ODBXH,X : BNE sp4v
+    LDA spyl : CMP ODPYL,X : BNE sp4v
+    LDA spyh : CMP ODPYH,X : BNE sp4v
+    LDA src : CMP ODSRC,X : BNE sp4v
+    JMP sp5
+.sp4u
+    \ (not on the screen last time: only if it might be now)
+    LDA sbxl : SEC : SBC ncamxl : STA dl : LDA sbxh : SBC ncamxh : STA dh
+    LDA dh : BMI sp4w : BNE sp4x
+    LDA dl : CMP #80 : BCS sp4x
+    JMP sp4v
+.sp4w
+    CMP #&FF : BNE sp4x : LDA dl : CMP #256-4 : BCC sp4x
+.sp4v
+    JSR altskip : BCS sp5
+    LDA mbudget : BEQ sp5
+    JMP sp4b
+.sp4x
+    JMP sp5
+.sp4b
+    LDA #0 : STA OSIT,X
+    LDA mbudget : BEQ sp4c : DEC mbudget
+.sp4c
+    LDA ODRAWN,X : BEQ sp5
+    STX spx
+    JSR spundraw
+    LDA dbxl : SEC : SBC ODBXL : STA dl : LDA dbxh : SBC ODBXH : STA dh
+    JSR absd : LDA dh : BNE sp4d : LDA dl : CMP #4 : BCS sp4d
+    LDA dpyl : SEC : SBC ODPYL : STA dl : LDA dpyh : SBC ODPYH : STA dh
+    JSR absd : LDA dh : BNE sp4d : LDA dl : CMP #16 : BCS sp4d
+    INC ovl
+.sp4d
+    LDX spx
+.sp5
+    DEX : BNE sp5a
+    LDX #NOBJ-1
+.sp5a
+    DEC spcnt : BEQ sp5b
+    JMP sp4
+.sp5b
+    LDX #NOBJ-1
+.sp6
+    LDA ONEED,X : BEQ sp7
+    LDA OTYPE,X : CMP #OB_CAR : BNE sp7
+    INC ovl
+.sp7
+    DEX : BNE sp6
+    JSR drawneeded
+    JMP drawmovers
+
+\ take object X's picture off the screen (X kept)
+\ carry set: mover X sits out this picture
+.altskip
+    LDA ONEED,X : BNE as9                    \ (painted over by new strips: draw it)
+    LDA altf : BPL as9
+    TXA : EOR altf : AND #1 : BNE as9
+    SEC : RTS
+.as9
+    CLC : RTS
+
+.spundraw
+    LDA #0 : STA ODRAWN,X
+    STX oi
+    LDA ODBXL,X : STA dbxl : LDA ODBXH,X : STA dbxh
+    LDA ODPYL,X : STA dpyl : LDA ODPYH,X : STA dpyh
+    TXA : PHA
+    JSR restorebox
+    JSR markover                         \ cars under it need redrawing
+    PLA : TAX
+    RTS
+.drawplayer
+    LDX #0 : STX oi
+    JSR objsprite : JSR clipdraw
+    BCS dp9
+    LDA #1 : STA ODRAWN
+    LDA sbxl : STA ODBXL : LDA sbxh : STA ODBXH
+    LDA spyl : STA ODPYL : LDA spyh : STA ODPYH
+.dp9
+    RTS
+
+\ people and police cars: drawn every frame; the player again on top if
+\ one of them is over him
+.drawmovers
+    LDX #NOBJ-1
+.dm1
+    STX oi
+    LDA OTYPE,X : CMP #OB_PED : BCS P%+5 : JMP dm8
+    LDA OSIT,X : BEQ dm1a
+    LDA ONEED,X : BNE P%+5 : JMP dm8                    \ (sitting out, unless something rubbed it out:
+    LDA #0 : STA ONEED,X                     \  then its old picture goes back as it was)
+    LDA ODRAWN,X : BNE P%+5 : JMP dm8
+    LDA ODBXL,X : STA sbxl : LDA ODBXH,X : STA sbxh
+    LDA ODPYL,X : STA spyl : LDA ODPYH,X : STA spyh
+    LDA ODSRC,X : STA src : LDA ODSRCH,X : STA src+1
+    JSR clipdraw
+    JMP dm8
+.dm1a
+    LDA #0 : STA ONEED,X
+    JSR objsprite
+    LDA src : STA dsrc : LDA src+1 : STA dsrc+1
+    JSR clipdraw
+    LDX oi
+    LDA #0 : STA ODRAWN,X
+    BCS dm8
+    LDA #1 : STA ODRAWN,X
+    LDA sbxl : STA ODBXL,X : LDA sbxh : STA ODBXH,X
+    LDA spyl : STA ODPYL,X : LDA spyh : STA ODPYH,X
+    LDA dsrc : STA ODSRC,X : LDA dsrc+1 : STA ODSRCH,X
+    LDA sbxl : SEC : SBC ODBXL : STA dl : LDA sbxh : SBC ODBXH : STA dh
+    JSR absd : LDA dh : BNE dm8 : LDA dl : CMP #4 : BCS dm8
+    LDA spyl : SEC : SBC ODPYL : STA dl : LDA spyh : SBC ODPYH : STA dh
+    JSR absd : LDA dh : BNE dm8 : LDA dl : CMP #16 : BCS dm8
+    INC ovl
+.dm8
+    LDX oi
+    DEX : BEQ dm9
+    STX oi
+    JMP dm1
+.dm9
+    LDA ovl : BEQ dm10
+    LDA ODRAWN : BEQ dm10
+    JMP drawplayer
+.dm10
+    RTS
+
+\ map cells under a 4-byte x 16-row box at dbx, dpy (only those on screen)
+.restorebox
+    \ only the lines the box covered, in the cells on the screen; one screen
+    \ address per row, then 8 bytes along for each cell
+    LDA dpyh : STA tmp : LDA dpyl
+    LSR tmp : ROR A : LSR tmp : ROR A : LSR tmp : ROR A
+    STA tmp3                                \ first char row
+    STA rbfirst
+    LDA dpyl : LDX dpyh : LDY #16 : JSR lastrow
+    STA tmp4                                \ last char row
+    \ the columns on the screen: dbx - camx = d; cells max(d,0) .. min(d+3,79)
+    LDA dbxl : SEC : SBC camxl : STA dl
+    LDA dbxh : SBC camxh : BEQ rb0p
+    CMP #&FF : BNE rb9x
+    LDA dl : CMP #256-3 : BCC rb9x          \ (all of it off to the left)
+    EOR #&FF : CLC : ADC #1 : STA tmp       \ cells off the left
+    LDA #4 : SEC : SBC tmp : STA rbcnt
+    LDA camxl : STA rbcxl : LDA camxh : STA rbcxh
+    JMP rb0q
+.rb9x
+    RTS
+.rb0p
+    LDA dl : CMP #80 : BCS rb9x
+    LDA #80 : SEC : SBC dl : CMP #4 : BCC rb0r
+    LDA #4
+.rb0r
+    STA rbcnt
+    LDA dbxl : STA rbcxl : LDA dbxh : STA rbcxh
+.rb0q
+.rb1
+    LDA tmp3 : STA cy
+    SEC : SBC camy : CMP #32 : BCC P%+5 : JMP rb8      \ (row not on the screen)
+    \ the lines of this row the box covered
+    LDA #0 : STA rbly0 : LDA #8 : STA rbly1
+    LDA tmp3 : CMP rbfirst : BNE rb1a
+    LDA dpyl : AND #7 : STA rbly0
+.rb1a
+    LDA tmp3 : CMP tmp4 : BNE rb1b
+    LDA dpyl : CLC : ADC #15 : AND #7 : CLC : ADC #1 : STA rbly1
+.rb1b
+    LDA rbcxl : STA cxl : LDA rbcxh : STA cxh
+    JSR celladdr
+    LDA rbcnt : STA cnt
+.rb2
+    JSR cellsrc
+.rb2a
+    LDY rbly0
+.rb3
+    LDA (src),Y : STA (scr),Y
+    INY : CPY rbly1 : BNE rb3
+    INC cxl : BNE rb4 : INC cxh
+.rb4
+    DEC cnt : BEQ rb8
+    \ the next cell: in the same tile its picture is 8 bytes on
+    LDA scr : CLC : ADC #8 : STA scr : BCC rb4a
+    INC scr+1 : LDA scr+1 : CMP #&80 : BCC rb4a
+    SBC #&50 : STA scr+1
+.rb4a
+    LDA cxl : AND #3 : BEQ rb2
+    LDA src : CLC : ADC #8 : STA src : BCC rb2a
+    INC src+1 : JMP rb2a
+.rb8
+    LDA tmp3 : CMP tmp4 : BEQ rb9
+    INC tmp3 : JMP rb1
+.rb9
+    RTS
+
+.needall
+    LDX #NOBJ-1 : LDA #1
+.na1
+    STA ONEED,X
+    DEX : BNE na1
+    RTS
+
+\ parked cars overlapping the box at dbx, dpy (4 bytes x 16 lines) need drawing
+.markover
+    \ the box's tile: (dbx+2)/4, (dpy+8)/16
+    LDA dbxl : CLC : ADC #2 : STA mtx : LDA dbxh : ADC #0
+    LSR A : ROR mtx : LSR A : ROR mtx
+    LDA dpyl : CLC : ADC #8 : STA mty : LDA dpyh : ADC #0
+    LSR A : ROR mty : LSR A : ROR mty : LSR A : ROR mty : LSR A : ROR mty
+    LDX #NOBJ-1
+.mo1
+    LDA OTYPE,X : CMP #OB_PED : BCC mo1a
+    \ a mover left where it was: its picture as drawn
+    LDA ODRAWN,X : BNE P%+5 : JMP mo8
+    LDA ODBXL,X : SEC : SBC dbxl : STA dl : LDA ODBXH,X : SBC dbxh : STA dh
+    JSR absd : LDA dh : BEQ P%+5 : JMP mo8 : LDA dl : CMP #4 : BCC P%+5 : JMP mo8
+    LDA ODPYL,X : SEC : SBC dpyl : STA dl : LDA ODPYH,X : SBC dpyh : STA dh
+    JSR absd : LDA dh : BNE mo8 : LDA dl : CMP #24 : BCS mo8
+    LDA #1 : STA ONEED,X
+    JMP mo8
+.mo1a
+    CMP #OB_CAR : BNE mo8
+    LDA OXH,X : SEC : SBC mtx : CLC : ADC #1 : CMP #3 : BCS mo8   \ within a tile?
+    LDA OYH,X : SEC : SBC mty : CLC : ADC #1 : CMP #3 : BCS mo8
+    STX oi
+    JSR objsprite
+    \ |sbx - dbx| < 4 and |spy - dpy| < 16
+    LDA sbxl : SEC : SBC dbxl : STA dl : LDA sbxh : SBC dbxh : STA dh
+    JSR absd : LDA dh : BNE mo7 : LDA dl : CMP #4 : BCS mo7
+    LDA spyl : SEC : SBC dpyl : STA dl : LDA spyh : SBC dpyh : STA dh
+    JSR absd : LDA dh : BNE mo7 : LDA dl : CMP #24 : BCS mo7   \ (whole character rows are put back)
+    LDX oi : LDA #1 : STA ONEED,X
+.mo7
+    LDX oi
+.mo8
+    DEX : BEQ P%+5 : JMP mo1
+    RTS
+
+.drawneeded
+    LDX #NOBJ-1
+.dn1
+    LDA ONEED,X : BEQ dn8
+    LDA OTYPE,X : CMP #OB_CAR : BNE dn8      \ (movers keep theirs: see altskip)
+    LDA #0 : STA ONEED,X
+    STX oi
+    JSR objsprite : JSR clipdraw
+    LDX oi
+    LDA #0 : STA ODRAWN,X
+    BCS dn8
+    LDA #1 : STA ODRAWN,X
+    LDA sbxl : STA ODBXL,X : LDA sbxh : STA ODBXH,X
+    LDA spyl : STA ODPYL,X : LDA spyh : STA ODPYH,X
+.dn8
+    DEX : BNE dn1
+    RTS
+
+\ after new map strips: redraw what they painted over
+.stripfix
+    LDA erow : ORA ecol : BEQ sf9
+    LDA ncamxh : STA tmp3 : LDA ncamxl : LSR tmp3 : ROR A : LSR tmp3 : ROR A : STA tmp3    \ camx/4
+    LDA ncamyh : LSR A : LDA ncamy : ROR A : STA tmp4                                   \ camy/2
+    LDX #NOBJ-1
+.sf1
+    LDA OTYPE,X : BEQ sf8
+    \ near the window at all?  tile x within camx/4-2 .. +22, y within camy/2-2 .. +18
+    LDA OXH,X : CLC : ADC #2 : SEC : SBC tmp3 : CMP #25 : BCS sf8
+    LDA OYH,X : CLC : ADC #2 : SEC : SBC tmp4 : CMP #21 : BCS sf8
+    STX oi
+    JSR objsprite
+    JSR overstrip : BCC sf7
+    LDX oi : LDA #1 : STA ONEED,X
+.sf7
+    LDX oi
+.sf8
+    DEX : BPL sf1
+    LDA ONEED : BEQ sf2                  \ the player too?
+    LDA #0 : STA ONEED
+    JSR drawplayer
+.sf2
+    JMP drawneeded
+.sf9
+    RTS
+
+\ does the box at sbx, spy touch the strips drawn this frame?  carry set = yes
+.overstrip
+    LDA erow : BEQ os5
+    \ rows spy/8 .. (spy+15)/8 against ermin..ermax
+    LDA spyh : STA tmp : LDA spyl
+    LSR tmp : ROR A : LSR tmp : ROR A : LSR tmp : ROR A
+    SEC : SBC ncamy : CLC : ADC #16        \ (relative to the camera, as noterow keeps them)
+    CMP ermax : BEQ os1 : BCS os5          \ starts below the strip
+.os1
+    LDA spyl : LDX spyh : LDY #16 : JSR lastrow
+    SEC : SBC ncamy : CLC : ADC #16
+    CMP ermin : BCS os9                    \ ends at or below its top: overlaps
+.os5
+    LDA ecol : BEQ os8
+    \ columns sbx .. sbx+3 against ecmin..ecmax
+    LDA ecmaxl : CMP sbxl : LDA ecmaxh : SBC sbxh : BCC os8   \ strip ends before
+    LDA sbxl : CLC : ADC #3 : STA tmp : LDA sbxh : ADC #0 : STA tmp2
+    LDA tmp : CMP ecminl : LDA tmp2 : SBC ecminh : BCC os8    \ box ends before
+.os9
+    SEC : RTS
+.os8
+    CLC : RTS
+
+\ object X: its picture -> src, position -> sbx, spy
+.objsprite
+    LDA OTYPE,X : CMP #OB_FOOT : BNE P%+5 : JMP os2
+    CMP #OB_PED : BNE P%+5 : JMP os2
+    CMP #OB_WALKER : BNE P%+5 : JMP os2
+    CMP #OB_FARE : BNE P%+5 : JMP os2
+    CMP #OB_THUG : BNE P%+5 : JMP osth
+    CMP #OB_HURT : BNE P%+5 : JMP oslie
+    CMP #OB_TOWED : BNE ostw
+    LDA OCOL,X : BMI oswk                    \ (on the tow hook: a wreck, or a car)
+    JMP osof
+.ostw
+    CMP #OB_WRECK : BNE oswr
+.oswk
+    \ a wreck: wreckspr + (heading DIV 4) * 64, the nearest of 4 headings
+    LDA OH,X : CLC : ADC #2 : AND #12 : ASL A : ASL A : ASL A : ASL A
+    CLC : ADC #LO(WRECKSPR) : STA src
+    LDA #HI(WRECKSPR) : ADC #0 : STA src+1
+    JMP os3
+.oswr
+    CMP #OB_OFFICER : BNE osof
+    \ a police officer: OFFSPR + ((heading AND 14) + frame) * 64, in RAM
+    LDA OH,X : AND #14 : ORA OFRM,X : STA tmp
+    LSR A : LSR A : CLC : ADC #HI(OFFSPR) : STA src+1
+    LDA tmp : AND #3 : LSR A : ROR A : ROR A : STA src
+    JMP os3
+.osof
+    LDA OCOL,X : CMP #TAXICOL : BCC osca
+    \ the taxi (bank B) or the ambulance (bank C): + heading*64 (page-aligned)
+    LDY #HI(TAXISPR) : CMP #AMBCOL : BCC osf1
+    CMP #DCOL0 : BCS osf2
+    SBC #AMBCOL-1 : ASL A : ASL A : ADC #HI(AMBSPR) : TAY   \ (bank C: 1K each from the ambulance)
+    JMP osf1
+.osf2
+    SBC #DCOL0 : ASL A : ASL A : ADC #HI(DSPR) : TAY       \ (bank D: 1K each from the tractor)
+.osf1
+    STY tmp
+    LDA OH,X : LSR A : LSR A : CLC : ADC tmp : STA src+1
+    LDA OH,X : AND #3 : LSR A : ROR A : ROR A : STA src
+    JMP os3
+.osca
+    \ a car: carspr + colour*1024 + heading*64
+    LDA OH,X : LSR A : LSR A : STA tmp
+    LDA OCOL,X : ASL A : ASL A : CLC : ADC tmp : ADC #HI(carspr) : STA src+1
+    LDA OH,X : AND #3 : LSR A : ROR A : ROR A : CLC : ADC #LO(carspr) : STA src
+    BCC os3 : INC src+1 : JMP os3
+.osth
+    \ a fighter: flat on the ground for the first second (bank B picture)
+    LDA OTIM,X : CMP #226 : BCC os2
+.oslie
+    LDA OH,X : AND #8 : ASL A : ASL A : ASL A : ORA #LO(LYINGSPR) : STA src
+    LDA #HI(LYINGSPR) : STA src+1
+    JMP os3
+.os2
+    \ on foot: manspr + ((heading AND 14) + frame)*64
+    LDA OH,X : AND #14 : ORA OFRM,X : STA tmp
+    LSR A : LSR A : CLC : ADC #HI(manspr) : STA src+1
+    LDA tmp : AND #3 : LSR A : ROR A : ROR A : CLC : ADC #LO(manspr) : STA src
+    BCC os3 : INC src+1
+.os3
+    LDA OXL,X : STA tmp : LDA OXH,X : JSR xtobyte : STA sbxl : STX sbxh
+    LDX oi
+    LDA OYL,X : STA tmp : LDA OYH,X : JSR ytoline : STA spyl : STX spyh
+    LDX oi
+    RTS
+
+\ masked sprite (src) at sbx, spy, clipped to what is on screen.
+\ carry set = nothing of it showed
+.clipdraw
+    \ byte columns kst..kend-1 of 0..4
+    LDA ncamxl : SEC : SBC sbxl : STA dl : LDA ncamxh : SBC sbxh : STA dh
+    LDA #4 : JSR clampd : STA kst
+    LDA ncamxl : CLC : ADC #80 : STA tmp : LDA ncamxh : ADC #0 : STA tmp2
+    LDA tmp : SEC : SBC sbxl : STA dl : LDA tmp2 : SBC sbxh : STA dh
+    LDA #4 : JSR clampd : STA kend
+    \ rows rst..rend-1 of 0..16: the map holds rows ncamy .. ncamy+31 (the last
+    \ one ready for the next scroll), lines ncamy*8 .. ncamy*8+255
+    LDA ncamyh : STA tmp2 : LDA ncamy
+    ASL A : ROL tmp2 : ASL A : ROL tmp2 : ASL A : ROL tmp2 : STA tmp
+    LDA tmp : SEC : SBC spyl : STA dl : LDA tmp2 : SBC spyh : STA dh
+    LDA #16 : JSR clampd : STA rst
+    INC tmp2                              \ + 256 lines: all 32 rows that are drawn
+.cd0
+    LDA tmp : SEC : SBC spyl : STA dl : LDA tmp2 : SBC spyh : STA dh
+    LDA #16 : JSR clampd : STA rend
+    LDA kst : CMP kend : BCS cd8
+    LDA rst : CMP rend : BCC cd0a
+.cd8
+    SEC : RTS
+.cd0a
+    \ a picture kept in bank B (src at &4000-&7FFF) or C (&C000-): fetch it first
+    LDA src+1 : CMP #&40 : BCC cd0b : CMP #&80 : BCC cd0f : CMP #&C0 : BCC cd0b
+.cd0f
+    JSR fetchb
+.cd0b
+    \ xo = (sbx + kst) * 8
+    LDA sbxl : CLC : ADC kst : STA xo : LDA sbxh : ADC #0 : STA xo+1
+    ASL xo : ROL xo+1 : ASL xo : ROL xo+1 : ASL xo : ROL xo+1
+    LDA spyl : CLC : ADC rst : STA ry
+    LDA rend : SEC : SBC rst : STA cnt
+    LDA kend : SEC : SBC kst : STA cnt2
+    LDA rst : ASL A : ASL A : CLC : ADC kst : STA di
+.cd1
+    LDX ry
+    LDA rowlo,X : CLC : ADC xo : STA scr
+    LDA rowhi,X : ADC xo+1 : JSR wraphi : STA scr+1
+    \ a whole row that doesn't run past &7FFF: the quick way
+    LDA cnt2 : CMP #4 : BNE cdslow
+    LDA scr+1 : CMP #&7F : BCC cdfast
+    LDA scr : CMP #&E1 : BCC cdfast
+.cdslow
+    LDA di : STA tb
+    LDA cnt2 : STA ko
+.cd2
+    LDY tb : LDA (src),Y : BEQ cd3
+    STA tmp : TAX
+    LDA masktab,X
+    LDY #0 : AND (scr),Y : ORA tmp : STA (scr),Y
+.cd3
+    INC tb
+    LDA scr : CLC : ADC #8 : STA scr
+    LDA scr+1 : ADC #0 : JSR wraphi : STA scr+1
+    DEC ko : BNE cd2
+.cdnext
+    LDA di : CLC : ADC #4 : STA di
+    INC ry
+    DEC cnt : BNE cd1
+    CLC : RTS
+.cd9
+    SEC : RTS
+
+\ the four bytes of a sprite row, unrolled
+.cdfast
+    LDY di : LDA (src),Y : BEQ cf1
+    STA tmp : TAX : LDA masktab,X
+    LDY #0 : AND (scr),Y : ORA tmp : STA (scr),Y
+.cf1
+    LDY di : INY : LDA (src),Y : BEQ cf2
+    STA tmp : TAX : LDA masktab,X
+    LDY #8 : AND (scr),Y : ORA tmp : STA (scr),Y
+.cf2
+    LDY di : INY : INY : LDA (src),Y : BEQ cf3
+    STA tmp : TAX : LDA masktab,X
+    LDY #16 : AND (scr),Y : ORA tmp : STA (scr),Y
+.cf3
+    LDY di : INY : INY : INY : LDA (src),Y : BEQ cf4
+    STA tmp : TAX : LDA masktab,X
+    LDY #24 : AND (scr),Y : ORA tmp : STA (scr),Y
+.cf4
+    JMP cdnext
+
+\ clamp signed dl/dh into 0..A -> A
+\ src: a picture in bank B, as bank A sees it (&4000-&7FFF): copy it to
+\ SPRBUF (the player's own to SPRBUF+64, kept while it's the same)
+.fetchb
+    LDY bankB : CMP #&C0 : BCC fbb0 : LDY bankC
+    CMP #&E0 : BCS fbb0 : LDY bankD            \ (&C0-&DF: bank D, the vehicle bank)
+.fbb0
+    STY fetchcp+1
+    AND #&3F : ORA #&80 : STA src+1      \ (A = src+1)
+    LDY #0 : LDA oi : BEQ fbc
+    LDY #2                               \ (anything else: SPRBUF+0, its own key)
+.fbc
+    LDA src : CMP sprk,Y : BNE fbk
+    LDA src+1 : CMP sprk+1,Y : BNE fbk
+    LDX #63 : TYA : BEQ fbd : LDX #255 : BNE fbd   \ (already there: X as fetchcp leaves it)
+.fbk
+    LDA src : STA sprk,Y : LDA src+1 : STA sprk+1,Y
+    LDX #127 : TYA : BEQ fbk1 : LDX #63
+.fbk1
+    JSR fetchcp
+.fbd
+    INX : TXA : CLC : ADC #LO(SPRBUF) : STA src : LDA #HI(SPRBUF) : STA src+1
+    RTS
+
+\ the police officers' pictures (OFFSPR, in RAM): the man's, with the white
+\ shirt and blue shoes swapped round
+.makeoff
+    LDX #0
+.mko1
+    LDA manspr,X : JSR swapwb : STA OFFSPR,X
+    LDA manspr+256,X : JSR swapwb : STA OFFSPR+256,X
+    LDA manspr+512,X : JSR swapwb : STA OFFSPR+512,X
+    LDA manspr+768,X : JSR swapwb : STA OFFSPR+768,X
+    INX : BNE mko1
+    RTS
+.swapwb                                  \ white <-> blue, both pixels of A
+    STA tmp
+    AND #&AA : CMP #&2A : BNE swb1 : LDA #&20 : BNE swb2
+.swb1
+    CMP #&20 : BNE swb2 : LDA #&2A
+.swb2
+    STA tmp2
+    LDA tmp : AND #&55 : CMP #&15 : BNE swb3 : LDA #&10 : BNE swb4
+.swb3
+    CMP #&10 : BNE swb4 : LDA #&15
+.swb4
+    ORA tmp2
+    RTS
+
+.clampd
+    STA tm
+    LDA dh : BMI cl0
+    BNE cl1
+    LDA dl : CMP tm : BCC cl2
+.cl1
+    LDA tm : RTS
+.cl0
+    LDA #0
+.cl2
+    RTS
+
+INCLUDE "seg_misc.6502"
+INCLUDE "city.6502"
+INCLUDE "over87.6502"
+INCLUDE "a87.6502"
+
+.acodeend
+\ (the handlers and the cross-bank code are kept in bank C: findb copies them)
+
+INCLUDE "gfxconst87.6502"
+INCLUDE "gfx87.6502"
+.romend
+PRINT "ROM used", romend - romstart, "bytes"
+
+SAVE "VICE87", romstart, &C000, lang

@@ -1,0 +1,397 @@
+\ ===========================================================================
+\ VICE87 bank B: sound.  Straight to the SN76489 (the MOS SOUND system isn't
+\ used), once a game frame (25 a second):
+\   tone 0  the engine: a low note that rises with your speed
+\   tone 1  the police siren (two-tone), louder the nearer they are
+\   tone 2  jingles and bleeps; the phone ringing; the bank alarm bell
+\   noise   crashes, skids, people knocked down
+\ S turns the sound off and on.
+\
+\ The chip: 4MHz / 32 / N Hz for a 10-bit period N; attenuation 0 (loud) to
+\ 15 (off).  A byte goes to it through the System VIA: port A (&FE4F) holds
+\ it, then addressable latch bit 0 (&FE40) low then high writes it.
+\ ===========================================================================
+
+SFX_NONE = 0 : SFX_JOB = 1 : SFX_PROMO = 2 : SFX_BUSTED = 3 : SFX_WASTED = 4
+SFX_BEEP = 5 : SFX_NO = 6 : SFX_STAR = 7
+NFX_CRASH = 1 : NFX_THUD = 2 : NFX_BOOM = 3
+SYSVIA = &FE40
+
+sndon   = &16E0    \ 0: sound on (it starts on), 1: off
+skey    = &16E1    \ S still held
+engl    = &16E2    \ the engine period last written (2)
+engh    = &16E3
+engv    = &16E4    \ volumes last written: engine, siren, tone 2, noise
+sirv    = &16E5
+t2v     = &16E6
+nzv     = &16E7
+sfxp    = &16E8    \ 2: the tune playing on tone 2 (0: none)
+sfxt    = &16EA    \ frames left of its note
+nfxp    = &16EB    \ 2: the noise effect playing (0: none)
+nfxt    = &16ED
+sndlast = &16EE    \ damage last frame (a jump is a crash)
+sndwant = &16EF    \ stars last frame (one more: a bleep)
+sndf    = &16F0    \ frame counter
+sndn    = &16F1    \ 2: period to write
+sndt    = &16F3    \ scratch
+sirn    = &16F4    \ siren: which tone
+sndw2   = &16F5    \ scratch
+sirdist = &16F6    \ the nearest police car (tiles)
+
+\ the four channels' latch bytes: tone 0 frequency, tone 0 volume, ...
+.chfreq EQUB &80, &A0, &C0, &E0
+.chvol  EQUB &90, &B0, &D0, &F0
+
+\ ---------------------------------------------------------------------------
+\ write A to the sound chip
+\ ---------------------------------------------------------------------------
+.sndw
+    PHP : SEI
+    STA sndw2
+    LDA SYSVIA+3 : PHA                        \ (the keyboard's port A directions)
+    LDA #&FF : STA SYSVIA+3
+    LDA sndw2 : STA SYSVIA+15
+    LDA #0 : STA SYSVIA                       \ sound write enable low ...
+    PHA : PLA : PHA : PLA                     \ (8 microseconds)
+    LDA #8 : STA SYSVIA                       \ ... and high
+    PLA : STA SYSVIA+3
+    PLP
+    RTS
+
+\ tone channel X to period sndn (10 bits)
+.settone
+    LDA sndn : AND #15 : ORA chfreq,X : JSR sndw
+    LDA sndn+1 : ASL A : ASL A : ASL A : ASL A : STA sndt
+    LDA sndn : LSR A : LSR A : LSR A : LSR A : ORA sndt : AND #63
+    JMP sndw
+
+\ channel X (0-3) to attenuation A (0 loud .. 15 off), if it's changed
+.setvol
+    CMP engv,X : BEQ sv9
+    STA engv,X
+    ORA chvol,X : JMP sndw
+.sv9
+    RTS
+
+\ everything quiet
+.hush
+    LDX #3
+.hu0
+    LDA #15 : STA engv,X : ORA chvol,X : JSR sndw
+    DEX : BPL hu0
+    LDA #0 : STA sfxp+1 : STA nfxp+1
+    RTS
+
+\ start tune A on tone 2 (a later one replaces it)
+.sfx
+    STX sndt : ASL A : TAX
+    LDA sfxtab,X : STA sfxp : LDA sfxtab+1,X : STA sfxp+1
+    LDA #0 : STA sfxt
+    LDX sndt
+    RTS
+
+\ start noise effect A
+.nfx
+    STX sndt : ASL A : TAX
+    LDA nfxtab,X : STA nfxp : LDA nfxtab+1,X : STA nfxp+1
+    LDA #0 : STA nfxt
+    LDX sndt
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ once a game frame
+\ ---------------------------------------------------------------------------
+.sound
+    INC sndf
+    \ S: sound off / on
+    LDA #129 : LDX #256-82 : LDY #&FF : JSR &FFF4
+    TXA : BEQ sn0
+    LDA skey : BNE sn1
+    INC skey
+    LDA sndon : EOR #1 : STA sndon
+    JSR hush
+    JMP sn1
+.sn0
+    STA skey
+.sn1
+    LDA sndon : BEQ sn2
+    RTS
+.sn2
+    \ events seen from here: a crash, another star
+    LDA pdmg : CMP sndlast : STA sndlast : BEQ sn3 : BCC sn3
+    LDA mode : BEQ sn3
+    LDA #NFX_CRASH : JSR nfx                  \ (damage went up: a crash)
+.sn3
+    LDA wanted : CMP sndwant : STA sndwant : BEQ sn4 : BCC sn4
+    LDA #SFX_STAR : JSR sfx
+.sn4
+    JSR engine
+    JSR siren
+    JSR tone2
+    JMP noise
+
+\ ---------------------------------------------------------------------------
+\ the engine: period 900 at a standstill down to about 340 flat out, with a
+\ little wobble; quiet on foot
+\ ---------------------------------------------------------------------------
+.engine
+    LDX #0
+    LDA mode : BNE en1
+    LDA #15 : JMP setvol
+.en1
+    LDA ps : JSR absa : STA sndt
+    \ N = 1020 - 3 * speed: a low rumble, 122 Hz up to about 180
+    LDA #0 : STA sndn+1
+    LDA sndt : ASL A : ROL sndn+1
+    CLC : ADC sndt : STA sndn : LDA sndn+1 : ADC #0 : STA sndn+1
+    LDA #LO(1020) : SEC : SBC sndn : STA sndn
+    LDA #HI(1020) : SBC sndn+1 : STA sndn+1
+    LDA pcol : CMP #BIKECOL : BNE en1b
+    LSR sndn+1 : ROR sndn                     \ (a motorbike: an octave up)
+.en1b
+    \ a slight wobble (lower, not higher)
+    LDA sndf : AND #1 : BEQ en2
+    LDA sndn : CLC : ADC #3 : STA sndn : BCC en2 : INC sndn+1
+    LDA sndn+1 : CMP #4 : BCC en2
+    LDA #&FF : STA sndn : LDA #3 : STA sndn+1
+.en2
+    LDA sndn : CMP engl : BNE en3
+    LDA sndn+1 : CMP engh : BEQ en4
+.en3
+    LDA sndn : STA engl : LDA sndn+1 : STA engh
+    LDX #0 : JSR settone
+.en4
+    LDX #0
+    LDA #14 : LDY ps : BNE en5                \ (as quiet as it goes; and
+    LDA #15                                   \  nothing at all when stopped)
+.en5
+    JMP setvol
+
+\ ---------------------------------------------------------------------------
+\ the siren: wanted, and a police car on the screen.  Two tones, half a
+\ second each; louder the closer the nearest one is
+\ ---------------------------------------------------------------------------
+.siren
+    \ the ambulance on a call: its own siren
+    LDA jstate : BEQ si0
+    LDA job : CMP #AMBJOB : BNE si0
+    LDA mode : BEQ si0
+    LDA #8 : STA sirdist : JMP si1z
+.si0
+    LDA wanted : BEQ si8
+    LDA copseen : BEQ si8
+    \ the nearest police car, in whole tiles (looked for every 4th frame)
+    LDA sndf : AND #3 : BNE si1z
+    LDA #99 : STA sndt
+    LDX #NOBJ-1
+.si1
+    LDA OTYPE,X : CMP #OB_COP : BNE si2
+    JSR copdist : LDA pscr+2 : CMP sndt : BCS si2
+    STA sndt
+.si2
+    DEX : BNE si1
+    LDA sndt : STA sirdist
+.si1z
+    LDA sirdist : STA sndt
+    CMP #99 : BEQ si8
+    \ the tone, every 16 frames (and straight away when it starts)
+    LDA sirv : CMP #15 : BEQ si2a
+    LDA sndf : AND #15 : BNE si3
+.si2a
+    LDA sirn : EOR #1 : STA sirn
+    TAY : LDA sirlo,Y : STA sndn : LDA sirhi,Y : STA sndn+1
+    LDX #1 : JSR settone
+.si3
+    LDA sndt : LSR A : CLC : ADC #5 : CMP #13 : BCC si4
+    LDA #13
+.si4
+    LDX #1 : JMP setvol
+.si8
+    LDX #1 : LDA #15 : JMP setvol
+.sirlo EQUB LO(208), LO(278)
+.sirhi EQUB HI(208), HI(278)
+
+\ ---------------------------------------------------------------------------
+\ tone 2: a tune if one's playing; else the bank alarm (the heist, while the
+\ crew run out); else a phone with work ringing nearby
+\ ---------------------------------------------------------------------------
+.tone2
+    LDA sfxp+1 : BEQ t2b
+    LDA sfxt : BEQ t2a
+    DEC sfxt
+    RTS
+.t2a
+    \ the next note: frames, period (2), attenuation
+    LDA sfxp : STA src : LDA sfxp+1 : STA src+1
+    LDY #0 : LDA (src),Y : BEQ t2end
+    STA sfxt : DEC sfxt
+    INY : LDA (src),Y : STA sndn
+    INY : LDA (src),Y : STA sndn+1
+    INY : LDA (src),Y : PHA
+    LDA sndn : ORA sndn+1 : BEQ t2r
+    LDX #2 : JSR settone
+.t2r
+    PLA : LDX #2 : JSR setvol
+    LDA sfxp : CLC : ADC #4 : STA sfxp : BCC t2c : INC sfxp+1
+.t2c
+    RTS
+.t2end
+    LDA #0 : STA sfxp+1
+.t2b
+    \ the alarm bell
+    LDA jstate : CMP #8 : BNE t2p
+    LDA sndf : AND #1 : TAY
+    LDA belllo,Y : STA sndn : LDA bellhi,Y : STA sndn+1
+    LDX #2 : JSR settone
+    LDA #4 : LDX #2 : JMP setvol
+.t2p
+    \ a phone with work ringing (no job in hand, within 6 squares)
+    LDA jstate : BNE t2q
+    LDA story : CMP #2 : BCC t2q              \ (Sant Antoni: not before Mariano's first job)
+    LDY #NPHONES-1
+.t2p1
+    LDA phonejob,Y : CMP #JOBSPERPHONE : BCS t2p2
+    LDA overx,Y : SEC : SBC ptx : JSR absa : CMP #7 : BCS t2p2
+    LDA overy,Y : SEC : SBC pty : JSR absa : CMP #6 : BCC t2ring
+.t2p2
+    DEY : BPL t2p1
+.t2q
+    LDX #2 : LDA #15 : JMP setvol
+.t2ring
+    \ brr-brr ... brr-brr: on 10, off 5, on 10, off 50 (75 frames)
+    LDA sndf : SEC
+.t2r1
+    SBC #75 : BCS t2r1
+    ADC #75
+    CMP #10 : BCC t2r2
+    CMP #15 : BCC t2q
+    CMP #25 : BCS t2q
+.t2r2
+    LDA sndf : AND #1 : TAY
+    LDA ringlo,Y : STA sndn : LDA ringhi,Y : STA sndn+1
+    LDX #2 : JSR settone
+    LDA #8 : LDX #2 : JMP setvol
+.belllo EQUB LO(78), LO(93)
+.bellhi EQUB HI(78), HI(93)
+.ringlo EQUB LO(152), LO(181)
+.ringhi EQUB HI(152), HI(181)
+
+\ ---------------------------------------------------------------------------
+\ noise: an effect, or a skid (fast, turning)
+\ ---------------------------------------------------------------------------
+.noise
+    LDA nfxp+1 : BEQ nz5
+    LDA nfxt : BEQ nz1
+    DEC nfxt
+    RTS
+.nz1
+    LDA nfxp : STA src : LDA nfxp+1 : STA src+1
+    LDY #0 : LDA (src),Y : BEQ nz4
+    STA nfxt : DEC nfxt
+    INY : LDA (src),Y : ORA #&E0 : JSR sndw   \ (noise type and rate)
+    INY : LDA (src),Y : LDX #3 : STA nzv : ORA chvol,X : JSR sndw
+    LDA nfxp : CLC : ADC #3 : STA nfxp : BCC nz2 : INC nfxp+1
+.nz2
+    RTS
+.nz4
+    LDA #0 : STA nfxp+1
+.nz5
+    \ skidding: the handbrake on, or sliding sideways, or turning flat out
+    LDA mode : BEQ nz8
+    LDA ps : JSR absa : STA sndt : CMP #16 : BCC nz8
+    LDA keys : AND #32 : BNE nz5a
+    LDA mh : CMP ph : BNE nz5a
+    LDA sndt : CMP #84 : BCC nz8
+    LDA keys : AND #5 : BEQ nz8
+    LDA #12 : JMP nz5b
+.nz5a
+    LDA #9                                    \ (a proper screech)
+.nz5b
+    PHA
+    LDA nzv : CMP #15 : BNE nz6
+    LDA #&E4 : JSR sndw                       \ (white noise, high)
+.nz6
+    PLA : LDX #3 : JMP setvol
+.nz8
+    LDA #15 : LDX #3 : JMP setvol
+
+\ ---------------------------------------------------------------------------
+\ the tunes: frames, period (N = 125000 / Hz), attenuation; 0 ends
+\ ---------------------------------------------------------------------------
+NC4 = 477 : ND4 = 425 : NE4 = 379 : NF4 = 358 : NG4 = 319 : NA4 = 284 : NB4 = 253
+NC5 = 239 : ND5 = 213 : NE5 = 190 : NF5 = 179 : NG5 = 159 : NA5 = 142 : NC6 = 119
+NG3 = 638 : NE3 = 758 : NC3 = 956
+REST = 0
+
+.sfxtab EQUW 0, t_job, t_promo, t_busted, t_wasted, t_beep, t_no, t_star
+.t_job
+    EQUB 3 : EQUW NC5 : EQUB 3
+    EQUB 3 : EQUW NE5 : EQUB 3
+    EQUB 3 : EQUW NG5 : EQUB 3
+    EQUB 8 : EQUW NC6 : EQUB 2
+    EQUB 1 : EQUW REST : EQUB 15
+    EQUB 0
+.t_promo
+    EQUB 4 : EQUW NG4 : EQUB 3
+    EQUB 4 : EQUW NC5 : EQUB 3
+    EQUB 4 : EQUW NE5 : EQUB 3
+    EQUB 8 : EQUW NG5 : EQUB 2
+    EQUB 4 : EQUW NE5 : EQUB 3
+    EQUB 12 : EQUW NG5 : EQUB 2
+    EQUB 1 : EQUW REST : EQUB 15
+    EQUB 0
+.t_busted
+    EQUB 5 : EQUW NG4 : EQUB 3
+    EQUB 5 : EQUW NE4 : EQUB 3
+    EQUB 5 : EQUW NC4 : EQUB 3
+    EQUB 14 : EQUW NG3 : EQUB 3
+    EQUB 1 : EQUW REST : EQUB 15
+    EQUB 0
+.t_wasted
+    EQUB 6 : EQUW NC4 : EQUB 3
+    EQUB 6 : EQUW NG3 : EQUB 4
+    EQUB 6 : EQUW NE3 : EQUB 5
+    EQUB 16 : EQUW NC3 : EQUB 6
+    EQUB 1 : EQUW REST : EQUB 15
+    EQUB 0
+.t_beep
+    EQUB 2 : EQUW NA5 : EQUB 4
+    EQUB 1 : EQUW REST : EQUB 15
+    EQUB 0
+.t_no
+    EQUB 5 : EQUW NC3 : EQUB 5
+    EQUB 1 : EQUW REST : EQUB 15
+    EQUB 0
+.t_star
+    EQUB 2 : EQUW NC6 : EQUB 4
+    EQUB 1 : EQUW REST : EQUB 15
+    EQUB 2 : EQUW NC6 : EQUB 4
+    EQUB 1 : EQUW REST : EQUB 15
+    EQUB 0
+
+\ noise effects: frames, noise control (4 + rate 0-2 for white noise), attenuation
+.nfxtab EQUW 0, n_crash, n_thud, n_boom
+.n_crash
+    EQUB 2, 5, 0
+    EQUB 2, 5, 3
+    EQUB 2, 6, 6
+    EQUB 2, 6, 9
+    EQUB 2, 6, 12
+    EQUB 1, 6, 15
+    EQUB 0
+.n_boom
+    EQUB 3, 4, 0
+    EQUB 3, 6, 0
+    EQUB 4, 6, 2
+    EQUB 4, 6, 4
+    EQUB 4, 6, 6
+    EQUB 4, 6, 8
+    EQUB 4, 6, 10
+    EQUB 4, 6, 12
+    EQUB 1, 6, 15
+    EQUB 0
+.n_thud
+    EQUB 2, 6, 2
+    EQUB 3, 6, 8
+    EQUB 1, 6, 15
+    EQUB 0

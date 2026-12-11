@@ -1,0 +1,293 @@
+\ ===========================================================================
+\ VICE87 bank C: the tow truck and the taxi (and room for more).  Like bank
+\ B it has no proper ROM header; bank A finds it by the name at &8000.  Bank
+\ B calls it through the jump table; it calls back into bank B (and A) by
+\ the stubs below, which keep A, X and Y.
+\ ===========================================================================
+INCLUDE "defs87.6502"
+INCLUDE "gfxconst87.6502"
+INCLUDE "asyms87.6502"          \ bank A's addresses (made by build87.py)
+INCLUDE "bsyms87.6502"          \ bank B's (B_...), made by build87.py
+
+ORG &8000
+GUARD &C000
+.cstart
+    EQUS "VICE87C", 0
+    JMP tow                     \ &8008
+    JMP taxi                    \ &800B
+    JMP towjob                  \ &800E
+    JMP farejob                 \ &8011
+    JMP towcrush                \ &8014
+    EQUB VERNUM                 \ &8017
+ASSERT P% = &8018
+    JMP farekill                \ &8018
+    JMP cframe                  \ &801B (once a game frame: abandoned cars...)
+    JMP crewpick                \ &801E (a getaway's crew come out to the car)
+    JMP lockpick                \ &8021 (picking a lock)
+    JMP amb                     \ &8024 (the ambulance)
+    JMP ambjob                  \ &8027 (an ambulance call)
+    JMP showmap                 \ &802A (Sant Antoni: the town map, M)
+    JMP cfast                   \ &802D (every frame: M for the map, the distance on the panel)
+    JMP plough                  \ &8030 (a tractor ploughing: farm87)
+    JMP initobjs                \ &8033 (the objects at power-on: the parked cars)
+    JMP cnew                    \ &8036 (a new game: the inventory, the opening)
+    JMP cbust                   \ &8039 (busted? a bent cop, contraband, a fine)
+    JMP cdead                   \ &803C (a traffic car: does the road end a square ahead?)
+    JMP cwater                  \ &803F (a walker: stepped into the sea?)
+    JMP hostile                 \ &8042 (for bank D: a gang against you?)
+    JMP trustup                 \ &8045 (for bank D: more trust)
+    JMP invfind                 \ &8048 (for bank D: what's in which hand)
+ASSERT P% = &804B
+    JMP maketables              \ &804B (bank A's start: the lookup tables in RAM)
+    EQUW chand                  \ &804E (where bank A's RAM code is kept: below)
+
+\ ---- calls back into bank B (and A): JSR tobk : EQUW address ----
+.endjob    JSR tobk : EQUW B_endjob
+.jb8       JSR tobk : EQUW B_jb8
+.losecred  JSR tobk : EQUW B_losecred
+.addcred   JSR tobk : EQUW B_addcred
+.settarget JSR tobk : EQUW B_settarget
+.settxy    JSR tobk : EQUW B_settxy
+.sfx       JSR tobk : EQUW B_sfx
+.bnfx      JSR tobk : EQUW B_nfx
+.blosecred JSR tobk : EQUW B_losecred
+.spawncar  JSR tobk : EQUW B_spawncar
+.gettile   JSR toak : EQUW A_gettile
+.bsetmsg   JSR tobk : EQUW B_setmsg
+.morewanted JSR tobk : EQUW B_morewanted
+.bcostmsg  JSR tobk : EQUW B_costmsg
+.bhud      JSR tobk : EQUW B_hud
+.bhudflush JSR tobk : EQUW B_hudflush
+.bhush     JSR tobk : EQUW B_hush
+.bpch      JSR tobk : EQUW B_pch
+.resetview JSR toak : EQUW A_resetview
+
+.toak
+    STA cfa : STX cfx : STY cfy
+    LDA bankA : JMP tofar
+.tod
+    STA cfa : STX cfx : STY cfy
+    LDA bankD : JMP tofar
+.tobk
+    STA cfa : STX cfx : STY cfy
+    LDA bankB
+.tofar
+    STA farbk
+    PLA : STA cfp : PLA : STA cfp+1       \ (the stub's address - 1 + 2 = its EQUW)
+    LDY #1 : LDA (cfp),Y : STA fartgt
+    INY : LDA (cfp),Y : STA fartgt+1
+    LDA cfa : LDX cfx : LDY cfy
+    JMP farX                             \ (and back to the stub's caller)
+
+\ a message here (X, Y): copied where bank B can see it, then shown
+.setmsg
+    JSR cmcopy
+    JMP bsetmsg
+\ the same, with a number after it (tmp, tmp2)
+.costmsg
+    JSR cmcopy
+    JMP bcostmsg
+.cmcopy
+    STX src : STY src+1
+    LDY #0
+.cmc1
+    LDA (src),Y : STA cmsgbuf,Y : BEQ cmc2
+    INY : CPY #21 : BNE cmc1
+.cmc2
+    LDX #LO(cmsgbuf) : LDY #HI(cmsgbuf)
+    RTS
+
+\ small things kept here too
+.absa
+    CMP #&80 : BCC cab9
+    EOR #&FF : CLC : ADC #1
+.cab9
+    RTS
+.rnd
+    LDA rndl : ASL A : ROL rndh : BCC crn1
+    EOR #&2D
+.crn1
+    STA rndl
+    EOR rndh
+    RTS
+.freeslot
+    LDY #NOBJ-1
+.cfs1
+    LDA OTYPE,Y : ORA ODRAWN,Y : BEQ cfs9   \ (free, and its old picture gone)
+    DEY : BNE cfs1
+    SEC : RTS
+.cfs9
+    CLC : RTS
+
+.m_lost    EQUS "JOB CAR LOST! CRED-5", 0
+.m_notjob  EQUS "NOT THE JOB CAR!    ", 0
+
+.cfast
+    JSR joyread                              \ (the joystick: keys for next frame's readkeys)
+    JSR mapchk
+    JSR crewq
+    JSR parkq
+    JSR mud
+    JSR invframe
+    JMP distc
+
+.cframe
+    JSR tractspawn                           \ (Sant Antoni: a farmer ploughing, up by the farms)
+    \ ---- cars you've driven and left: back where they came from ----
+    \ getting in and out: which car, and where it lives
+    LDA mode : CMP cmode : BEQ cf3
+    STA cmode
+    LDX lastcar : CPX #NOBJ : BCS cf3
+    LDA mode : BEQ cf2
+    LDA OHOME,X : STA phome                  \ in: its home goes with you
+    LDA #0 : STA OHOME,X : STA OABT,X
+    JMP cf3
+.cf2
+    \ out: parked where you left it (or lost: wrecked, crushed, busted)
+    LDA OTYPE,X : CMP #OB_CAR : BNE cf2p
+    LDA OXH,X : SEC : SBC pxh : JSR absa : CMP #2 : BCS cf2p
+    LDA OYH,X : SEC : SBC pyh : JSR absa : CMP #2 : BCS cf2p
+    LDA #0 : STA OLOCK,X                     \ (you've the keys now)
+    LDA phome : STA OHOME,X
+    LDA #1 : STA OABT,X
+    JMP cf2z
+.cf2p
+    LDA phome : BEQ cf2z
+    STA hpend                                \ (a new one at its home, later)
+.cf2z
+    LDA #0 : STA phome
+.cf3
+    \ once a second
+    LDA cfdiv : CMP #25 : BCC cf9                 \ (bank B counts)
+    LDA #0 : STA cfdiv
+    LDA hpend : BEQ cf3a
+    JSR spawnhome : BCS cf3a
+    LDA #0 : STA hpend
+.cf3a
+    LDX #NOBJ-1
+.cf4
+    LDA OABT,X : BEQ cf8
+    LDA OTYPE,X : CMP #OB_CAR : BNE cf8      \ (on the tow hook, in use: not now)
+    CPX jcar : BEQ cf8
+    JSR offscr : BCS cf5
+    LDA #1 : STA OABT,X                      \ (in sight: the clock starts again)
+    JMP cf8
+.cf5
+    INC OABT,X : LDA OABT,X : CMP #41 : BCC cf8
+    \ 40 seconds out of sight: home it goes (or gone, if it had no home)
+    LDA OHOME,X : BEQ cf6
+    STX tmp4
+    JSR spawnhome
+    LDX tmp4
+    BCS cf8                                  \ (home's busy or in sight: later)
+.cf6
+    LDA #OB_NONE : STA OTYPE,X
+    LDA #0 : STA OHOME,X : STA OABT,X
+.cf8
+    DEX : BNE cf4
+.cf9
+    RTS
+
+\ is object X off the screen (12 x 9 tiles round you)?  Carry set = yes
+.offscr
+    LDA OXH,X : SEC : SBC pxh : JSR absa : CMP #12 : BCS ofs9
+    LDA OYH,X : SEC : SBC pyh : JSR absa : CMP #9
+.ofs9
+    RTS
+
+\ a car parked at home A (parked table entry + 1), if its spot is out of
+\ sight and free.  Carry set = not now.
+.spawnhome
+    SEC : SBC #1 : ASL A : ASL A : STA tmp3
+    TAY
+    LDA parked,Y : STA gx : LDA parked+1,Y : STA gy
+    LDA gx : SEC : SBC pxh : JSR absa : CMP #12 : BCS sh1
+    LDA gy : SEC : SBC pyh : JSR absa : CMP #9 : BCS P%+5 : JMP sh9
+.sh1
+    LDY #NOBJ-1                              \ anything there already?
+.sh2
+    LDA OTYPE,Y : BEQ sh3
+    LDA OXH,Y : CMP gx : BNE sh3
+    LDA OYH,Y : CMP gy : BEQ sh9
+.sh3
+    DEY : BPL sh2
+    JSR freeslot : BCS sh9
+    LDA #OB_CAR : STA OTYPE,Y
+    LDA gx : STA OXH,Y : LDA gy : STA OYH,Y
+    LDA #&80 : STA OXL,Y : STA OYL,Y
+    STY tmp2
+    LDY tmp3 : LDA parked+2,Y : PHA : LDA parked+3,Y
+    LDY tmp2 : STA OCOL,Y : PLA : STA OH,Y
+    LDA OCOL,Y : CMP #WRECKCOL : BNE sh4
+    LDA #OB_WRECK : STA OTYPE,Y              \ (Sant Antoni: an old wreck on a finca's land)
+.sh4
+    LDA #0 : STA ODMG,Y : STA ODRAWN,Y : STA OFRM,Y : STA OABT,Y : STA OSPD,Y
+    LDA #1 : STA ONEED,Y
+    LDA tmp3 : LSR A : LSR A : CLC : ADC #1 : STA OHOME,Y
+    LDX tmp3 : LDA #0                        \ (locked like the first one was)
+    LDA parked+3,X : CMP #TOWCOL : BCS shl0
+    TXA : AND #15 : CMP #8 : BNE shl0
+    LDA #1 : STA OLOCK,Y : CLC : RTS
+.shl0
+    LDA #0 : STA OLOCK,Y
+    CLC : RTS
+.sh9
+    SEC : RTS
+
+INCLUDE "tow87.6502"
+INCLUDE "taxi87.6502"
+INCLUDE "lock87.6502"
+INCLUDE "amb87.6502"
+INCLUDE "jobs87.6502"           \ (a copy of the job data: places and jobs)
+INCLUDE "kerbs87.6502"          \ (Sant Antoni: kerbs where fares wait)
+INCLUDE "map87.6502"            \ (and the town map)
+\ the objects at power-on: the parked cars (from bank A's start)
+.initobjs
+    LDX #NOBJ-1 : LDA #0
+.io1
+    STA OTYPE,X : STA ODRAWN,X : STA OFRM,X : STA ODMG,X : STA OHOME,X : STA OABT,X : STA OLOCK,X
+    DEX : BPL io1
+    STA cmode : STA phome : STA hpend : STA cfdiv
+    LDA #&FF : STA lastcar : STA angry : STA pickreq : STA lpobj
+    LDA #0 : STA safereq : STA saferes : STA tfares : STA toff : STA badt : STA pavet
+    \ parked cars from the table (each knows its home: table entry + 1)
+    LDX #0 : LDY #1
+.io2
+    LDA parked,X : BEQ io3
+    TXA : LSR A : LSR A : CLC : ADC #1 : STA OHOME,Y
+    JSR lockrule : STA OLOCK,Y
+    LDA parked+0,X : STA OXH,Y : LDA #&80 : STA OXL,Y
+    LDA parked+1,X : STA OYH,Y : LDA #&80 : STA OYL,Y
+    LDA parked+2,X : STA OH,Y
+    LDA parked+3,X : STA OCOL,Y
+    LDA #OB_CAR : STA OTYPE,Y
+    LDA OCOL,Y : CMP #WRECKCOL : BNE io2w
+    LDA #OB_WRECK : STA OTYPE,Y
+.io2w
+    INX : INX : INX : INX
+    INY : CPY #NOBJ : BNE io2
+.io3
+    RTS
+\ is the parked car at table offset X locked?  A = 1 if so (one in five,
+\ never the tow truck or the taxi).  Keeps X, Y.
+.lockrule
+    LDA parked+3,X : CMP #TOWCOL : BCS lr0
+    TXA : AND #15 : CMP #8 : BNE lr0          \ (entries 2, 6, 10: three of them)
+    LDA #1 : RTS
+.lr0
+    LDA #0 : RTS
+INCLUDE "parked87.6502"         \ (and of the parked cars' homes)
+.ccodeend
+ASSERT ccodeend <= CGFX
+INCLUDE "cgfx87.6502"
+INCLUDE "story87.6502"
+INCLUDE "gangs87.6502"           \ (gang trust, hangouts, the status screen)
+INCLUDE "town87.6502"            \ (Sant Antoni: road ends, the sea, mud)
+INCLUDE "farm87.6502"            \ (the farmer on his tractor: moved after the pictures for room)          \ (after the pictures: the opening, the inventory)
+INCLUDE "tables87.6502"         \ (the lookup tables, made at the start: 8 Dec)
+INCLUDE "joy87.6502"            \ (the joystick: test 26)
+\ bank A's RAM code, kept here (build87.py puts it in; bank A's findb copies
+\ it down with OSRDRM): the interrupt handlers, then the cross-bank code
+.chand SKIP A_HSIZE
+.cfar  SKIP A_FSIZE
+.cend

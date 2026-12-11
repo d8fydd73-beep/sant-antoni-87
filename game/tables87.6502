@@ -1,0 +1,49 @@
+\ ===========================================================================
+\ The lookup tables in RAM, made once at the start (bank C: moved from bank
+\ A, Sant Antoni 8 Dec, to make room for the north's tiles).  Called from
+\ bank A's start through bank C's jump table.
+\ ===========================================================================
+.maketables
+    LDX #0
+.mt1
+    LDA #0 : STA tmp
+    TXA : AND #&AA : BNE mt2
+    LDA #&AA : STA tmp
+.mt2
+    TXA : AND #&55 : BNE mt3
+    LDA tmp : ORA #&55 : STA tmp
+.mt3
+    LDA tmp : STA masktab,X
+    INX : BNE mt1
+    LDA #0 : STA src : LDA #&30 : STA src+1
+    LDY #0
+.mt4
+    TYA : AND #7 : CLC : ADC src : STA rowlo,Y
+    LDA src+1 : ADC #0 : STA rowhi,Y
+    TYA : AND #7 : CMP #7 : BNE mt5
+    LDA src : CLC : ADC #&80 : STA src
+    LDA src+1 : ADC #2 : STA src+1
+.mt5
+    INY : BNE mt4
+    \ per character row: &3000 + r*640, and r*80 for the CRTC
+    LDA #0 : STA src : LDA #&30 : STA src+1
+    LDA #0 : STA xo : STA xo+1
+    LDX #0
+.mt6
+    LDA src : STA rowcl,X : LDA src+1 : STA rowch,X
+    LDA xo : STA crowl,X : LDA xo+1 : STA crowh,X
+    LDA src : CLC : ADC #&80 : STA src
+    LDA src+1 : ADC #2 : STA src+1
+    LDA xo : CLC : ADC #80 : STA xo
+    LDA xo+1 : ADC #0 : STA xo+1
+    INX : CPX #32 : BNE mt6
+    LDX #0 : LDA #0 : STA tmp : STA tmp2
+.mt7
+    LDA tmp : STA mod7,X
+    LDA tmp2 : STA div7,X
+    INC tmp : LDA tmp : CMP #7 : BNE mt8
+    LDA #0 : STA tmp : INC tmp2
+.mt8
+    INX : CPX #192 : BNE mt7                \ (Sant Antoni: the map's 189 rows)
+    RTS
+

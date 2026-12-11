@@ -1,0 +1,55 @@
+\ ===========================================================================
+\ The joystick (test 26).  It comes on the first time a fire button's
+\ pressed (nothing plugged in: the buttons read as up), then each frame the
+\ stick and the buttons press keys for bank A's readkeys (it ORs in joyk):
+\   left / right  Z / X   (turn)
+\   fire 1        :       (drive, walk - test 28: it was up on the stick)
+\   down          /       (brake, back)
+\   up            SPACE   (handbrake, punch)
+\   fire 2        RETURN  (in and out)
+\ The keyboard still works alongside it.
+\ ===========================================================================
+
+joyon = &10FC                               \ joystick on (a fire button's been pressed)
+JHI = &B0                                   \ (the stick, top byte: over this left / up,
+JLO = &50                                   \  under this right / down)
+.joyread
+    LDA #0 : STA joyk
+    LDA #128 : LDX #0 : JSR osbyte          \ X: the fire buttons (bit 0 fire 1, bit 1 fire 2)
+    TXA : AND #3 : BEQ jr1
+    LDY joyon : BNE jron
+    PHA                                     \ (just turned on: make sure the ADC's
+    STA joyon                               \  converting the stick's two channels -
+    LDA #16 : LDX #2 : JSR osbyte           \  *FX16,2 - and say so)
+    LDX #LO(m_joyon) : LDY #HI(m_joyon) : JSR setmsg
+    PLA
+.jron
+    STA joyon
+    LSR A : BCC jr0
+    PHA : LDA #8                            \ (fire 1: drive / walk - test 28 ...
+    LDY lpobj : INY : BEQ P%+4 : LDA #32    \  ... but SPACE while picking a lock or a safe)
+    STA joyk : PLA
+.jr0
+    LSR A : BCC jr1
+    LDA joyk : ORA #16 : STA joyk
+.jr1
+    LDA joyon : BEQ jr9
+    LDA #128 : LDX #1 : JSR osbyte          \ channel 1, across: left high
+    CPY #JHI : BCC jr2
+    LDA joyk : ORA #4 : STA joyk
+.jr2
+    CPY #JLO : BCS jr3
+    LDA joyk : ORA #1 : STA joyk
+.jr3
+    LDA #128 : LDX #2 : JSR osbyte          \ channel 2, up and down: up high
+    CPY #JHI : BCC jr4
+    LDA joyk : ORA #32 : STA joyk           \ (up: the handbrake, a punch)
+.jr4
+    CPY #JLO : BCS js0
+    LDA joyk : ORA #2 : STA joyk
+.js0
+.jr9
+    RTS
+\ (test 29's help driving straight is gone again in 29.1: you ended up
+\  fighting it - Dafydd)
+.m_joyon EQUS "JOYSTICK ON         ", 0

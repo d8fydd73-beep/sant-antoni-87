@@ -1,0 +1,137 @@
+\ ===========================================================================
+\ VICE87 - the ambulance (bank C).  It waits by the HOSPITAL.  Driving it
+\ with no other job and no police after you, calls come in: someone hurt on
+\ a street corner a few blocks away.  Stop beside them and they're taken
+\ aboard; then to the hospital, quickly.  Anyone left lying in the road
+\ (knocked down hard) can be picked up the same way - up to three at once.
+\ ===========================================================================
+.amb
+    LDA mode : BEQ am0
+    LDA pcol : CMP #AMBCOL : BEQ am1
+.am0
+    LDA #0 : STA ambin : STA ambt
+    \ out of the ambulance on a call: it's lost
+    LDA jstate : BEQ am9
+    LDA job : CMP #AMBJOB : BNE am9
+    LDA #0 : STA pats
+    JSR endjob
+    LDX #LO(m_patlost) : LDY #HI(m_patlost) : JMP setmsg
+.am9
+    RTS
+.am1
+    LDA jstate : BNE am1a
+    STA pats                                 \ (no call: nobody aboard)
+    LDA #&FF : STA ambobj
+.am1a
+    LDA ambin : BNE am2
+    INC ambin
+    LDA jstate : BNE am2                     \ (a job's message matters more)
+    LDX #LO(m_amb) : LDY #HI(m_amb) : JSR setmsg
+.am2
+    \ stopped beside someone hurt?  In they go (up to three)
+    LDA jstate : BEQ am3
+    LDA job : CMP #AMBJOB : BEQ P%+5 : JMP am5
+.am3
+    LDA ps : JSR absa : CMP #8 : BCC P%+5 : JMP am5
+    LDA pats : CMP #3 : BCS am5
+    LDX #NOBJ-1
+.am4
+    LDA OTYPE,X : CMP #OB_HURT : BNE am4n
+    JSR closeby : BCC amgot
+.am4n
+    DEX : BNE am4
+    JMP am5
+.amgot
+    LDA #OB_NONE : STA OTYPE,X
+    CPX ambobj : BNE amg0
+    LDA #&FF : STA ambobj
+.amg0
+    INC pats
+    LDA #SFX_BEEP : JSR sfx
+    LDA jstate : CMP #2 : BEQ amg2
+    \ to the hospital: 15 seconds and one for every two squares
+    LDA #AMBJOB : STA job
+    LDX #HOSPITAL
+    LDA placex,X : SEC : SBC ptx : JSR absa : STA tmp
+    LDA placey,X : SEC : SBC pty : JSR absa : CLC : ADC tmp
+    LSR A : CLC : ADC #15 : CMP #99 : BCC amg1 : LDA #99
+.amg1
+    STA jtime : LDA #0 : STA jsub
+    LDA #HF_TIME : ORA hudf : STA hudf
+    LDA #HOSPITAL : LDY #2 : JSR settarget
+.amg2
+    LDX #LO(m_tohosp) : LDY #HI(m_tohosp) : JMP setmsg
+.am5
+    \ a call: nothing else on, no police after you, after four seconds
+    LDA jstate : ORA wanted : BEQ am6
+    LDA #0 : STA ambt
+    RTS
+.am6
+    LDA ambt : CMP #100 : BCS am7
+    INC ambt
+    RTS
+.am7
+    JSR farespot : BCC P%+3 : RTS
+    LDA #0 : STA ambt
+    LDY fslot : STY ambobj
+    LDA #OB_HURT : STA OTYPE,Y
+    LDA gx : CLC : ADC #XMARGIN : STA OXH,Y : LDA #&80 : STA OXL,Y
+    LDA gy : CLC : ADC #MARGIN : STA OYH,Y : LDA #&80 : STA OYL,Y
+    JSR rnd : AND #8 : STA OH,Y
+    LDA #0 : STA OSPD,Y : STA ODRAWN,Y : STA OFRM,Y : STA ONEED,Y
+    LDA #AMBJOB : STA job
+    LDA #30 : STA jtime : LDA #0 : STA jsub
+    LDA #1 : STA tmp3
+    LDA gx : LDY gy : JSR settxy
+    LDA #HF_TIME : ORA hudf : STA hudf
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(m_emerg) : LDY #HI(m_emerg) : JMP setmsg
+
+\ is object X within a tile and a quarter of you (both ways)?  Carry clear = yes
+.closeby
+    LDA pxl : SEC : SBC OXL,X : STA dl : LDA pxh : SBC OXH,X
+    JSR absdl : BNE cb9 : LDA dl : CMP #&C0 : BCS cb9
+    LDA pyl : SEC : SBC OYL,X : STA dl : LDA pyh : SBC OYH,X
+    JSR absdl : BNE cb9 : LDA dl : CMP #&C0
+    RTS
+.cb9
+    SEC : RTS
+
+\ ---- a call, each frame (from jobs) ----
+.ambjob
+    LDA jstate : CMP #2 : BEQ aj2
+    \ on the way: still lying there?
+    LDX ambobj : BMI aj1
+    LDA OTYPE,X : CMP #OB_HURT : BNE P%+5 : JMP aj9
+.aj1
+    JSR endjob
+    LDX #LO(m_patlost) : LDY #HI(m_patlost) : JMP setmsg
+.aj2
+    \ stopped at the hospital?
+    LDA ptx : CMP jx : BNE aj9
+    LDA pty : CMP jy : BNE aj9
+    LDA ps : JSR absa : CMP #8 : BCS aj9
+    \ paid: £50 a patient and £2 for every second to spare
+    LDA jtime : ASL A : STA tmp : LDA #0 : ROL A : STA tmp2
+    LDX pats
+.aj3
+    DEX : BMI aj4
+    LDA tmp : CLC : ADC #50 : STA tmp : BCC aj3 : INC tmp2 : JMP aj3
+.aj4
+    LDA money : CLC : ADC tmp : STA money
+    LDA money+1 : ADC tmp2 : STA money+1
+    LDA #HF_MONEY : ORA hudf : STA hudf
+    LDA #SFX_JOB : JSR sfx
+    LDA pats : ASL A : ADC pats : PHA          \ (cred: 3 a patient)
+    LDA #0 : STA pats : STA ambt : STA toff : STA tfares
+    LDX #LO(m_saved) : LDY #HI(m_saved) : JSR costmsg
+    JSR endjob
+    PLA : JMP addcred                          \ (a promotion's message wins)
+.aj9
+    RTS
+
+.m_amb     EQUS "AMBULANCE: ON CALL  ", 0
+.m_emerg   EQUS "EMERGENCY! GET THERE", 0
+.m_tohosp  EQUS "TO HOSPITAL! QUICK! ", 0
+.m_patlost EQUS "PATIENT LOST        ", 0
+.m_saved   EQUS "PATIENT SAVED! `", 0

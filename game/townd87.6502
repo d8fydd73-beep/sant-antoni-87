@@ -1,0 +1,657 @@
+\ ===========================================================================
+\ Sant Antoni '87, bank D: keeping things where they belong in the town -
+\ traffic turning round where a road ends, walkers off the sea, mud under the
+\ wheels, no vehicles on the harbour wall's footpath, a boat kept to the sea.
+\ (moved from bank C, which is full; called through bank D's jump table)
+\ ===========================================================================
+csave = &165E
+
+\ a traffic car (X): does its road end a square ahead (a quay, the sea, the
+\ end of a track)?  Carry set if so: bank B turns it round in the road.
+.cdead
+    STX csave
+    \ off the road already (crossing a wide road, a turn at its edge)?  Back
+    \ onto it the way it came, turned round
+    LDA OXH,X : SEC : SBC #XMARGIN : STA gx
+    LDA OYH,X : SEC : SBC #MARGIN : STA gy
+    JSR gettile : LDX csave
+    CMP #T_PAVE : BCC cd0
+    LDA OH,X : LSR A : LSR A : AND #3 : TAY
+    LDA OXH,X : SEC : SBC cd_dx,Y : STA OXH,X
+    LDA OYH,X : SEC : SBC cd_dy,Y : STA OYH,X
+    LDA #&80 : STA OXL,X : STA OYL,X
+    JSR cdback : BCC P%+5 : JMP cdgone       \ (no road back the other way either: see cdgone)
+    JMP cd1b
+.cd0
+    LDA OH,X : LSR A : LSR A : AND #3 : TAY
+    LDA OXH,X : SEC : SBC #XMARGIN : CLC : ADC cd_dx,Y : STA gx
+    LDA OYH,X : SEC : SBC #MARGIN : CLC : ADC cd_dy,Y : STA gy
+    JSR gettile : LDX csave
+    CMP #T_PAVE : BCS cd1                     \ (roads are tiles 0-4)
+    JSR cdrect : BCS cd1                      \ (and a road closed to cars - the roads off the top - ends here)
+    RTS
+.cd1
+    JSR cdback : BCC P%+5 : JMP cdgone
+    \ the end of the road: bank B turns it round into the other lane - if
+    \ there's road there (a single-track end beside the sea: turn on the spot)
+    LDA OH,X : LSR A : LSR A : AND #3 : TAY
+    LDA OXH,X : SEC : SBC #XMARGIN : CLC : ADC cd_lx,Y : STA gx
+    LDA OYH,X : SEC : SBC #MARGIN : CLC : ADC cd_ly,Y : STA gy
+    JSR gettile : LDX csave
+    CMP #T_PAVE : BCC cd9                     \ (road there: bank B's turn, carry set)
+.cd1b
+    LDA OH,X : EOR #8 : STA OH,X
+    LDA #0 : STA OTIM,X : STA ORV,X
+    LDA #&FF : STA OPLAN,X
+    LDA OH,X : AND #4 : BNE cd2
+    LDA OXH,X : SEC : SBC #XMARGIN : JMP cd3
+.cd2
+    LDA OYH,X : SEC : SBC #MARGIN
+.cd3
+    STA OLAST,X
+    CLC : RTS
+.cd9
+    SEC : RTS
+\ a car the wrong way across a road (one put in a north-south lane where an
+\ east-west road off the town's grid crosses it, in the north): no road
+\ ahead and none behind - it would only turn back and forth on the spot.
+\ It goes (it was put just off the screen)
+.cdgone
+    LDA #OB_NONE : STA OTYPE,X
+    CLC : RTS
+\ the three squares behind the car (X): carry set if any isn't road (the
+\ car's across a road two squares wide, or on a stub of road too short to
+\ be going anywhere - the bend off the top of the map).  Keeps X.
+.cdback
+    LDA OXH,X : SEC : SBC #XMARGIN : STA gx
+    LDA OYH,X : SEC : SBC #MARGIN : STA gy
+    LDA #3 : PHA                              \ (the count, on the stack)
+.cdb1
+    LDA OH,X : LSR A : LSR A : AND #3 : TAY
+    LDA gx : SEC : SBC cd_dx,Y : STA gx
+    LDA gy : SEC : SBC cd_dy,Y : STA gy
+    JSR gettile : LDX csave
+    CMP #T_PAVE : BCS cdb8
+    PLA : SEC : SBC #1 : PHA : BNE cdb1
+    PLA : CLC : RTS
+.cdb8
+    PLA : SEC : RTS
+\ gx, gy in one of the no-car rectangles (nocars87)?  Carry set if so.  Keeps X.
+.cdrect
+    LDY #NCSRECT*4-4
+.cdr1
+    LDA gx : CMP csrect,Y : BCC cdr2 : CMP csrect+2,Y : BEQ cdr1a : BCS cdr2
+.cdr1a
+    LDA gy : CMP csrect+1,Y : BCC cdr2 : CMP csrect+3,Y : BEQ cdr9 : BCC cdr9
+.cdr2
+    DEY : DEY : DEY : DEY : BPL cdr1
+    CLC : RTS
+.cdr9
+    SEC : RTS
+.cd_dx EQUB 1, 0, 255, 0
+.cd_dy EQUB 0, 1, 0, 255
+.cd_lx EQUB 0, 1, 0, 255                     \ (where bank B's turn puts it: E a row up, S a column right... - on the right)
+.cd_ly EQUB 255, 0, 1, 0
+
+\ a walker (X) has just stepped into a new square: is it the sea?  Carry set
+\ if so: bank B turns them back.
+.cwater
+    STX csave
+    LDA OXH,X : SEC : SBC #XMARGIN : STA gx
+    LDA OYH,X : SEC : SBC #MARGIN : STA gy
+    JSR gettile : LDX csave
+    CMP #T_WATER : BEQ cw1
+    CLC : RTS
+.cw1
+    SEC : RTS
+
+\ the going under the wheels: farmland bogs a car down, a dirt track or the
+\ sand slows it; the tractor doesn't care.  Every frame (from cfast).
+mudcap = &165F
+MUDMAX = 24                                   \ on the red earth (a car's top speed is 112)
+BUSMAX = 64                                   \ the okupas' old bus, flat out
+PAVEFREE = 2                                  \ squares of pavement a car can cross at speed ...
+PAVEMAX = 16                                  \ ... then it crawls
+WOBBLEV = 40                                  \ a motorbike off the road twitches above this speed ...
+WOBBLER = 15                                  \ ... now and then (a power of 2, less 1: higher is calmer)
+EDGEHI = &D0 : EDGELO = &30                   \ how close to an edge a vehicle's middle may go ...
+EDGESTEP = 8                                  \ ... eased back this much a frame
+SANDMAX = 48                                  \ on the beach
+TRACKMAX = 80                                 \ on a dirt track
+.mud
+    JSR crossq : JSR crossq : JSR crossq
+    JSR unstick
+    JSR skipq
+    JSR psweep
+    JSR marker
+    JSR hurtq
+    JSR jcarq
+    JSR laylow
+    JSR carstop
+    \ a boat goes on the water, anything else on land
+    LDX #C_CAR : LDA pcol : CMP #BOATCOL : BNE md_b
+    LDX #C_BOAT
+.md_b
+    STX vfit
+    JSR edgeq                                 \ (not hard against an edge: room to turn)
+    LDA pcol : CMP #BOATCOL : BNE P%+5 : JMP md9
+    LDA mode : BNE P%+5 : JMP md9
+    LDA pcol : CMP #TRACTCOL : BNE P%+5 : JMP md9
+    LDA invtick : AND #1 : BEQ P%+5 : JMP md1
+    LDA ptx : STA gx : LDA pty : STA gy
+    JSR gettile
+    STA mdtile
+    LDX #255
+    CMP #T_GRASS : BNE md0 : LDX #MUDMAX
+.md0
+    CMP #T_WAREH : BNE md0a : LDX #TRACKMAX
+.md0a
+    CMP #T_LOCKUP : BNE md0b : LDX #SANDMAX
+.md0b
+    LDA pcol : CMP #BUSCOL : BNE md0c
+    CPX #BUSMAX : BCC md0b1 : LDX #BUSMAX     \ (the old bus: never quick ...
+.md0b1
+    LDA okparts : CMP #31 : BEQ md0c
+    LDX #0                                    \ ... and till it's mended, not at all)
+.md0c
+    STX mudcap
+    LDA pcol : CMP #BIKECOL : BNE md_pv
+    \ a motorbike: the rough ground slows it less, and it goes anywhere a
+    \ car can't (the pavements, the footpaths) - but off the road it's hard
+    \ to hold
+    LDA mudcap : CMP #TRACKMAX : BCS md_bk1
+    LDA #TRACKMAX : STA mudcap
+.md_bk1
+    JSR wobble
+    JMP md1
+.md_pv
+    \ a car on the pavement: onto it and off again, but not along it
+    LDA mdtile : CMP #T_PAVE : BEQ md_pv1
+    LDA #0 : STA pavn : BEQ md1
+.md_pv1
+    LDA ptx : CMP pavx : BNE md_pv2
+    LDA pty : CMP pavy : BEQ md_pv3
+.md_pv2
+    LDA ptx : STA pavx : LDA pty : STA pavy
+    INC pavn : BNE md_pv3 : DEC pavn
+.md_pv3
+    LDA pavn : CMP #PAVEFREE+1 : BCC md1
+    LDA #PAVEMAX : STA mudcap
+.md1
+    LDA ps : BMI md2
+    CMP mudcap : BCC md9
+    LDA mudcap : STA ps
+    RTS
+.md2
+    EOR #&FF : CLC : ADC #1 : CMP mudcap : BCC md9
+    LDA mudcap : EOR #&FF : CLC : ADC #1 : STA ps
+.md9
+    RTS
+
+\ a motorbike off the road, going at a lick: now and then it twitches a
+\ sixteenth of a turn one way or the other (if it still fits)
+.wobble
+    LDA mdtile : CMP #T_PAVE : BCC wb9          \ (on the road: steady)
+    LDA ps : JSR absa : CMP #WOBBLEV : BCC wb9
+    JSR drnd : AND #WOBBLER : BNE wb9          \ (one look in 16: about one a second)
+    LDA ph : PHA
+    JSR drnd : AND #2 : SEC : SBC #1 : CLC : ADC ph : AND #15 : STA ph
+    LDA pxl : STA nxl : LDA pxh : STA nxh
+    LDA pyl : STA nyl : LDA pyh : STA nyh
+    JSR afits
+    PLA : BCC wb9
+    STA ph                                    \ (it wouldn't fit: as it was)
+.wb9
+    RTS
+.afits JSR dtoak : EQUW A_fits
+
+\ a vehicle hard against something it can't go on (a wall, the water's
+\ edge - or, in a boat, the land) is eased a little off it as you steer, so
+\ it can still turn: a sixteenth of a turn swings its nose or tail 43/256 of a square
+\ sideways
+.edgeq
+    LDA mode : BEQ eq9
+    LDA keys : AND #5 : BEQ eq9                \ (only while you're steering ...
+    LDA invtick : AND #1 : BEQ eq9            \ ... and not on the frames the ground's looked at)
+    LDA pxl : CMP #EDGEHI+1 : BCC eq1
+    LDX #1 : LDY #0 : JSR edgebad : BCC eq1
+    LDA pxl : SEC : SBC #EDGESTEP : STA pxl    \ (eased off, a little a frame)
+.eq1
+    LDA pxl : CMP #EDGELO : BCS eq2
+    LDX #&FF : LDY #0 : JSR edgebad : BCC eq2
+    LDA pxl : CLC : ADC #EDGESTEP : STA pxl
+.eq2
+    LDA pyl : CMP #EDGEHI+1 : BCC eq3
+    LDX #0 : LDY #1 : JSR edgebad : BCC eq3
+    LDA pyl : SEC : SBC #EDGESTEP : STA pyl
+.eq3
+    LDA pyl : CMP #EDGELO : BCS eq9
+    LDX #0 : LDY #&FF : JSR edgebad : BCC eq9
+    LDA pyl : CLC : ADC #EDGESTEP : STA pyl
+.eq9
+    RTS
+\ the square (X, Y) from yours: one this vehicle can't go on?  carry set if so
+.edgebad
+    TXA : CLC : ADC ptx : STA gx
+    TYA : CLC : ADC pty : STA gy
+    JSR gettile
+    TAY : LDA dtclass,Y : AND vfit : BEQ eb8
+    CLC : RTS
+.eb8
+    SEC : RTS
+
+\ the lighthouse platform at the end of the west harbour wall, and the
+\ footpath along it: pedestrians only - driven onto them, the vehicle's put
+\ back where it was
+lastpos = &0FFC                               \ 4: pxl, pxh, pyl, pyh last frame
+.carstop
+    LDA mode : BNE cs00
+    STA busin
+    JMP cs8
+.cs00
+    LDA pcol : CMP #BOATCOL : BNE cs0
+    \ a boat: not off the edge of the map
+    LDA pxh : SEC : SBC #XMARGIN : CMP #1 : BCS P%+5 : JMP csback : CMP #MAPW-1 : BCC P%+5 : JMP csback
+    LDA pyh : SEC : SBC #MARGIN : CMP #1 : BCS P%+5 : JMP csback : CMP #MAPH-1 : BCC P%+5 : JMP csback
+    JMP cs8
+.cs0
+    CMP #BUSCOL : BNE cs0a
+    \ the okupas' old bus, before it's mended: it doesn't go anywhere (held
+    \ where it was, from the frame after you got in)
+    LDA okparts : CMP #31 : BEQ cs0a0
+    LDA busin : BNE cs0st
+    INC busin : JMP cs8
+.cs0st
+    LDA lastpos : STA pxl : LDA lastpos+1 : STA pxh
+    LDA lastpos+2 : STA pyl : LDA lastpos+3 : STA pyh
+    LDA #0 : STA ps
+    RTS
+.cs0a0
+    LDA pcol
+.cs0a
+    LDX #0 : STX busin
+    CMP #BIKECOL : BEQ cs8                    \ (a motorbike: anywhere)
+    \ (where the vehicle is now, after this frame's move: the lighthouse
+    \ platform, the footpath along the wall, Cala Salada's beach, the roads
+    \ off the top of the map - the rectangles in nocars87, made by mkmap)
+    LDA pxh : SEC : SBC #XMARGIN : STA tmp
+    LDA pyh : SEC : SBC #MARGIN : STA tmp2
+    LDX #NCSRECT*4-4
+.cs1
+    LDA tmp : CMP csrect,X : BCC cs2 : CMP csrect+2,X : BEQ cs1a : BCS cs2
+.cs1a
+    LDA tmp2 : CMP csrect+1,X : BCC cs2 : CMP csrect+3,X : BEQ csback : BCC csback
+.cs2
+    DEX : DEX : DEX : DEX : BPL cs1
+    BMI cs8
+.csback
+    LDA lastpos : STA pxl : LDA lastpos+1 : STA pxh
+    LDA lastpos+2 : STA pyl : LDA lastpos+3 : STA pyh
+    LDA #0 : STA ps
+    LDA pcol : CMP #BOATCOL : BEQ cs9         \ (a boat at the map's edge: no message)
+    LDA msgt : BNE cs9
+    LDX #LO(m_walk) : LDY #HI(m_walk) : JMP setmsg
+.cs8
+    LDA pxl : STA lastpos : LDA pxh : STA lastpos+1
+    LDA pyl : STA lastpos+2 : LDA pyh : STA lastpos+3
+.cs9
+    RTS
+.m_walk EQUS "NO CARS: WALK ON    ", 0
+INCLUDE "nocars87.6502"
+
+
+\ ---------------------------------------------------------------------------
+\ The jail break (test 27): the crew out of the cells and the police on you.
+\ Pepe's finca, up the north track, is where to lie low: the arrow points
+\ there; up there the police don't follow (any that come up the drive give
+\ up - out of sight they go, in sight they stop), and the stars go, one
+\ every three seconds.  None left: bank B's lock-up code sends you on to
+\ the hideout, as a respray would.
+\ ---------------------------------------------------------------------------
+LLJOB = 4                                   \ (JAILJOB: the crew you left in the cells)
+FINX = 63 : FINY = 37                       \ the finca's yard, on the drive
+LLX0 = 56 : LLY0 = 13 : LLX1 = 74 : LLY1 = 46   \ the finca and its drive
+llt = &10FD                                 \ frames to the next star gone
+.llr
+    RTS
+.laylow
+    LDA job : CMP #LLJOB : BNE llany
+    LDA jstate : CMP #3 : BNE llany
+    LDA jx : CMP #FINX : BNE ll0
+    LDA jy : CMP #FINY : BEQ ll1
+.ll0
+    LDA #3 : STA tmp3                       \ (just on the run: to Pepe's)
+    LDA #FINX : LDY #FINY : JSR bsettxy
+    LDA #0 : STA llt
+    LDX #LO(m_finca) : LDY #HI(m_finca) : JMP setmsg
+.llany
+    \ (test 28: once you've met Pepe, his finca's a place to lie low any time)
+    LDA gmet : BPL llr
+    LDA wanted : BEQ llr
+.ll1
+    JSR llin : BCC P%+5 : JMP llout
+    LDA gmet : ORA #&80 : STA gmet          \ (met Pepe)
+    LDX #NOBJ-1
+.ll2
+    LDA OTYPE,X : CMP #OB_COP : BEQ ll3 : CMP #OB_OFFICER : BNE ll5
+.ll3
+    LDA OXH,X : SEC : SBC #XMARGIN : CMP #LLX0 : BCC ll5 : CMP #LLX1+1 : BCS ll5
+    LDA OYH,X : SEC : SBC #MARGIN : CMP #LLY0 : BCC ll5 : CMP #LLY1+1 : BCS ll5
+    LDA ODRAWN,X : BNE ll4
+    LDA #OB_NONE : STA OTYPE,X : BEQ ll5
+.ll4
+    LDA #0 : STA OSPD,X
+.ll5
+    DEX : BNE ll2                           \ (slot 0 is you)
+    LDA llt : BNE ll5a
+    LDX #LO(m_pepe) : LDY #HI(m_pepe) : JSR setmsg
+.ll5a
+    INC llt : LDA llt : CMP #75 : BCC ll9
+    LDA #1 : STA llt
+    LDA wanted : BEQ ll6
+    DEC wanted
+    LDA #HF_RANK : ORA hudf : STA hudf
+    LDA wanted : BNE ll9
+.ll6
+    LDA job : CMP #LLJOB : BNE ll7
+    LDA jstate : CMP #3 : BNE ll7
+    JMP blkhide                             \ (the jail break: on to the hideout)
+.ll7
+    LDA #0 : STA llt
+    LDX #LO(m_quiet) : LDY #HI(m_quiet) : JMP setmsg
+.llout
+    LDA #0 : STA llt
+.ll9
+    RTS
+\ you at Pepe's finca (or on its drive)?  Carry clear if so
+.llin
+    LDA ptx : CMP #LLX0 : BCC lli9 : CMP #LLX1+1 : BCS lli8
+    LDA pty : CMP #LLY0 : BCC lli9 : CMP #LLY1+1 : BCS lli8
+    CLC : RTS
+.lli9
+    SEC
+.lli8
+    RTS
+.m_finca EQUS "LIE LOW AT PEPE'S   ", 0
+.m_pepe  EQUS "PEPE: STAY HERE TILL", 0
+.m_quiet EQUS "PEPE: ALL QUIET NOW ", 0
+
+\ ---------------------------------------------------------------------------
+\ (test 31) traffic is put down in the town grid's lanes, but the north's
+\ roads aren't on the grid: a car can be put down across one (the Cala
+\ Salada road).  Three cars a frame are looked at: one not on the screen
+\ with no road two squares ahead of it nor two behind goes, before it's seen.
+\ ---------------------------------------------------------------------------
+crx = &10FE
+.crossq
+    INC crx : LDX crx : CPX #NOBJ : BCC cx1
+    LDX #1 : STX crx
+.cx1
+    LDA OTYPE,X : CMP #OB_TRAF : BNE cx9
+    LDA OCOL,X : CMP #TRACTCOL : BEQ cx9      \ (a tractor ploughing a field)
+    LDA ODRAWN,X : BNE cx9
+    STX csave
+    LDA OH,X : LSR A : LSR A : AND #3 : TAY
+    LDA cd_dx,Y : ASL A : STA tmp3            \ (two squares)
+    LDA cd_dy,Y : ASL A : STA tmp2
+    LDA OXH,X : SEC : SBC #XMARGIN : CLC : ADC tmp3 : STA gx
+    LDA OYH,X : SEC : SBC #MARGIN : CLC : ADC tmp2 : STA gy
+    JSR gettile : LDX csave
+    CMP #T_PAVE : BCC cx9                     \ (road ahead)
+    LDA OXH,X : SEC : SBC #XMARGIN : SEC : SBC tmp3 : STA gx
+    LDA OYH,X : SEC : SBC #MARGIN : SEC : SBC tmp2 : STA gy
+    JSR gettile : LDX csave
+    CMP #T_PAVE : BCC cx9                     \ (road behind)
+    LDA #OB_NONE : STA OTYPE,X
+.cx9
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ (test 32) on foot on a square you can't stand on - thrown off a tractor in
+\ the trees, say - you'd never move again.  Out to the nearest square you
+\ can stand on (one or two away), in the middle of it.
+\ ---------------------------------------------------------------------------
+.unstick
+    LDA mode : BNE us9
+    LDA ptx : STA gx : LDA pty : STA gy
+    JSR gettile
+    TAY : LDA dtclass,Y : AND #C_FOOT : BNE us9
+    LDX #0
+.us1
+    LDA ptx : CLC : ADC usdx,X : STA gx
+    LDA pty : CLC : ADC usdy,X : STA gy
+    STX csave
+    JSR gettile
+    LDX csave
+    TAY : LDA dtclass,Y : AND #C_FOOT : BNE us2
+    INX : CPX #16 : BCC us1
+.us9
+    RTS
+.us2
+    LDA ptx : CLC : ADC usdx,X : CLC : ADC #XMARGIN : STA pxh
+    LDA pty : CLC : ADC usdy,X : CLC : ADC #MARGIN : STA pyh
+    LDA #&80 : STA pxl : STA pyl
+    LDA #0 : STA ps
+    RTS
+.usdx EQUB 0, 1, 0, 255, 1, 1, 255, 255, 0, 2, 0, 254, 2, 2, 254, 254
+.usdy EQUB 255, 0, 1, 0, 255, 1, 1, 255, 254, 0, 2, 0, 254, 2, 2, 254
+
+\ ---------------------------------------------------------------------------
+\ (test 32, for testing) SHIFT-f9: skip.  A mission on: done, paid, the next
+\ one.  None on: every gang's trust to 100 and the stars gone, so the next
+\ mission's offered.  At the start: Mariano met, the crowbar given.
+\ ---------------------------------------------------------------------------
+skipk = &10FF
+.skipq
+    LDX #&88 : JSR skkey : BNE sk_up   \ f9
+    LDX #&FF : JSR skkey : BNE sk_up   \ SHIFT
+    LDA skipk : BNE sk9                       \ (once a press)
+    INC skipk
+    LDA story : BNE sk1
+    \ the start: off the ferry
+    LDA #TRUSTMEET : STA trust
+    LDA #0 : JSR invfind : BCS sk_off : LDA #IT_CROWBAR : STA inv,X
+    JMP sk_off                                \ (met Mariano too: 33.8)
+.sk1
+    CMP #1 : BNE sk_tr
+    LDA mstep
+    CMP #MCL0 : BCC P%+5 : JMP ecldone
+    CMP #MOKCALL : BCC P%+5 : JMP okskip
+    CMP #MHCH0 : BCC P%+5 : JMP hcdone
+    CMP #MCHAIN0 : BCC P%+5 : JMP chdone
+    SBC #MBOAT-1 : CMP #MHOSP-MBOAT : BCS sk_off  \ (carry clear here: A = mstep-MBOAT)
+    JMP mi_hb3b                               \ Neus's boat run: delivered, paid and trusted (33.8)
+.sk_off
+    JSR choff                                 \ (the opening, an errand: off)
+    LDA gmet : ORA #1 : STA gmet
+    JMP sk_msg
+.sk_tr
+    LDA #100 : STA trust : STA trust+1 : STA trust+2
+    LDA #0 : STA wanted
+.sk_msg
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(sk_m) : LDY #HI(sk_m) : JMP setmsg
+.sk_up
+    LDA #0 : STA skipk
+.sk9
+    RTS
+.skkey
+    LDY #&FF : LDA #129 : JSR osbyte
+    CPX #&FF
+    RTS
+.sk_m EQUS "TEST: SKIPPED       ", 0
+
+\ ---------------------------------------------------------------------------
+\ (test 31.4) the panel, redrawn a character a frame whatever it shows (all
+\ of it every 40 frames), so anything that spoils it doesn't stay
+\ ---------------------------------------------------------------------------
+.psweep
+    LDA vcount : LSR A : AND #63 : CMP #40 : BCS ps9   \ (a different one each game frame)
+    TAX : LDA #&FF : STA pshow,X
+.ps9
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ (test 32) the flashing square, like GTA's: a phone job's place as before,
+\ and now a mission's (jx, jy) too - on pavement only (on a road it'd be a
+\ square of pavement to the traffic)
+\ ---------------------------------------------------------------------------
+.marker
+    LDA jstate : BEQ mk0                     \ (33.5: a phone job: the satnav off)
+    LDX #0 : STX navsel
+.mk0
+    ORA navsel : STA navf                    \ (test 33: the satnav: jstate OR navsel)
+    LDA jstate : BNE mk_on
+    LDA navsel : BNE mk_pv
+    LDA story : CMP #1 : BNE mk_off
+.mk_pv
+    LDA #0 : STA mark
+    LDA jx : STA gx : LDA jy : STA gy
+    JSR gettile : CMP #T_PAVE : BNE mk_off
+.mk_on
+    LDA #1 : BNE mk_set
+.mk_off
+    LDA #0
+.mk_set
+    STA mark
+    CMP lmk : BNE mk_ch
+    LDA jx : CMP lmx : BNE mk_ch
+    LDA jy : CMP lmy : BEQ mk9
+.mk_ch
+    LDA lmx : PHA : LDA lmy : PHA
+    LDA mark : STA lmk : LDA jx : STA lmx : LDA jy : STA lmy
+    PLA : TAY : PLA : JSR drefresh             \ (the old one back to what it is)
+    LDA jx : LDY jy : JMP drefresh             \ (the new one)
+.mk9
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ (test 33) f7, the satnav: who the arrow takes you to - Mariano, Neus,
+\ Xavi, Pepita, Pepe's finca, or off (the job or the phones again).  After
+\ the story's frame (missions set jx, jy each frame), before the panel.
+\ Not over a phone job: its place is where it's delivered.
+\ ---------------------------------------------------------------------------
+NNAV = 5
+.missionw
+    JSR mission : JMP navq
+.neusqw
+    JSR neusq
+.navq
+    LDX #&E9 : LDY #&FF : LDA #129 : JSR osbyte   \ (f7: INKEY -23)
+    CPX #&FF : BEQ nv1
+    LDA #0 : STA navk
+    BEQ nv5
+.nv1
+    LDA navk : BNE nv5
+    INC navk
+    LDX navsel : INX : CPX #NNAV+1 : BCC P%+4 : LDX #0
+    STX navsel
+    LDA #SFX_BEEP : JSR sfx
+    LDA navsel : ASL A : ASL A : ASL A : CLC : ADC #LO(nvmsg) : STA tmp
+    LDA #HI(nvmsg) : ADC #0 : STA tmp+1
+    LDY #20
+.nv2
+    LDA nvbuf,Y : STA cmsgbuf,Y              \ ("SATNAV:            ")
+    DEY : BPL nv2
+    LDY #7
+.nv3
+    LDA (tmp),Y : STA cmsgbuf+8,Y            \ (... and who)
+    DEY : BPL nv3
+    LDX #LO(cmsgbuf) : LDY #HI(cmsgbuf) : JSR bsetmsg
+.nv5
+    \ (33.5) off by itself: a new mission or step, a phone job, or there
+    LDA mstep : CMP navm : STA navm : BNE nvoff
+    LDX navsel : BEQ nv9
+    LDA navx-1,X : STA jx : LDA navy-1,X : STA jy
+    LDY jy : LDA jx : JSR near2 : BCS nv9
+.nvoff
+    LDA #0 : STA navsel
+.nv9
+    RTS
+.navx EQUB BARX, NEUSX, 97, 62, 63         \ Mariano's bar, the pier end, Es Paraiso, Pepita, the finca
+.navy EQUB BARY, NEUSY, 157, 32, 37
+.nvbuf EQUS "SATNAV:             ", 0
+.nvmsg
+    EQUS "OFF     "
+    EQUS "MARIANO "
+    EQUS "NEUS    "
+    EQUS "XAVI    "
+    EQUS "PEPITA  "
+    EQUS "PEPE    "
+
+\ ---------------------------------------------------------------------------
+\ (test 33) someone who's had enough - flattened by the crowbar, or two
+\ punches - stays down instead of getting up and wandering off.  Out of
+\ sight a while, an ambulance pulls up beside them; out of sight a while
+\ more, they've been taken (and the ambulance drives off after 40 s out of
+\ sight, as any abandoned car).  One object looked at a game frame.
+\ ---------------------------------------------------------------------------
+.hurtq
+    LDX #NOBJ-1                              \ (every frame: he's only down a second)
+.hq0
+    LDA OTYPE,X : CMP #OB_THUG : BNE hq1
+    LDA ODMG,X : BPL hq1                     \ (he'll get up and fight)
+    LDA OTIM,X : CMP #226 : BCC hq1          \ (not on the ground)
+    LDA #OB_HURT : STA OTYPE,X
+    LDA #0 : STA OSPD,X
+    LDA #8 : STA OTIM,X
+.hq1
+    DEX : BNE hq0
+    LDA vcount : LSR A : AND #31 : CMP #NOBJ : BCS hq9
+    TAX : BEQ hq9
+    LDA OTYPE,X : CMP #OB_HURT : BEQ hq2
+.hq9
+    RTS
+.hq2
+    LDA OXH,X : SEC : SBC pxh : JSR absa : CMP #11 : BCS hq3
+    LDA OYH,X : SEC : SBC pyh : JSR absa : CMP #8 : BCC hq9   \ (while you can see them: no)
+.hq3
+    CPX ambobj : BEQ hq9                     \ (your own ambulance's call)
+    DEC OTIM,X : LDA OTIM,X : AND #&7F : BNE hq9
+    LDA OTIM,X : BMI hq_gone
+    \ the ambulance, on their square
+    STX tmp4
+    JSR freeslot : BCS hq_x
+    LDX tmp4
+    LDA #OB_CAR : STA OTYPE,Y
+    LDA #AMBCOL : STA OCOL,Y
+    LDA OXH,X : STA OXH,Y : LDA OYH,X : STA OYH,Y
+    LDA #&80 : STA OXL,Y : STA OYL,Y
+    LDA #0 : STA ODMG,Y : STA OSPD,Y : STA OHOME,Y : STA OLOCK,Y : STA OH,Y
+    LDA #1 : STA ONEED,Y : STA OABT,Y
+    LDA #&80+12 : STA OTIM,X
+    RTS
+.hq_x
+    LDX tmp4 : LDA #1 : STA OTIM,X           \ (no room: try again)
+    RTS
+.hq_gone
+    LDA #OB_NONE : STA OTYPE,X               \ (taken away)
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ (test 33) a car job's car left behind when the job ended (failed, lost,
+\ busted) stayed parked at the pick-up for good - and the next time that
+\ job came round, a second, identical car was put on top of it.  Now: no
+\ job, it's an abandoned car (it goes when you're out of sight a while);
+\ and while the job's car waits, nothing else parked on its square
+\ ---------------------------------------------------------------------------
+.jcarq
+    LDY jcar : CPY #NOBJ : BCS jq9
+    LDA OTYPE,Y : CMP #OB_CAR : BNE jq9
+    LDA jstate : BNE jq1
+    LDA #1 : STA OABT,Y                      \ (the job's over: just a car now)
+    LDA #&FF : STA jcar
+.jq9
+    RTS
+.jq1
+    CMP #1 : BNE jq9                         \ (only while it waits to be fetched)
+    LDX #NOBJ-1
+.jq2
+    CPX jcar : BEQ jq3
+    LDA OTYPE,X : CMP #OB_CAR : BNE jq3
+    LDA OXH,X : CMP OXH,Y : BNE jq3
+    LDA OYH,X : CMP OYH,Y : BNE jq3
+    LDA #OB_NONE : STA OTYPE,X
+.jq3
+    DEX : BNE jq2
+    RTS

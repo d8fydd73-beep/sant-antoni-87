@@ -1,0 +1,61 @@
+\ City map (from Getaway City): gettile gx, gy -> tile
+\ global tile gx, gy -> A (no phone / drop-off).  Changes X, Y.
+\ squares laid over the block pattern: carry clear and A = tile
+.overtile
+    \ phone boxes, garages, and the flashing place for the job in hand
+    LDA overcol,X : BEQ gto2a                 \ (quick: none in this column)
+    LDY #NOVER-1
+.gto1
+    TXA : CMP overx,Y : BNE gto2
+    LDA gy : CMP overy,Y : BNE gto2
+    LDA overt,Y : CLC : RTS
+.gto2
+    DEY : BPL gto1
+.gto2a
+    LDA mark : BEQ gto3                        \ (bank D: a phone job, or a mission's place - test 32)
+    CPX jx : BNE gto3
+    LDA gy : CMP jy : BNE gto3
+    LDA #T_TARGET : CLC : RTS
+.gto3
+    SEC : RTS
+.gto9
+    RTS
+
+.gettile
+    \ Sant Antoni: the map is in four sideways RAM banks (VICE87M-P), 63 rows
+    \ of 256 bytes each from &8100.  maprd (in RAM) pages one in for a byte.
+    LDX gx : CPX #MAPW : BCS gtsolid
+    LDY gy : CPY #MAPH : BCS gtsolid
+    JSR overtile : BCS gtm                     \ (phone boxes, garages, the job's square)
+    RTS
+.gtm
+    LDA gy : LDY #0
+    CMP #63 : BCC gtm2 : SBC #63 : INY
+    CMP #63 : BCC gtm2 : SBC #63 : INY
+    CMP #63 : BCC gtm2 : SBC #63 : INY
+.gtm2
+    CLC : ADC #&81 : STA mrd+2
+    LDA mapbk,Y : STA maprd+1
+    JMP maprd                                  \ (X = the column)
+.gtsolid
+    LDA #T_WATER : RTS          \ beyond the map: the sea round the island
+
+.tclass
+    EQUB 7,7,7,7,7          \ roads
+    EQUB 11                 \ pavement
+    EQUB 3                  \ grass
+    EQUB 0,16,10,0,3        \ tree water (a boat only); a palm (on foot), the lighthouse; a dirt track (was warehouses)
+    EQUB 0                  \ a shop front (was the car park)
+    EQUB 0                  \ police station
+    EQUB 10                 \ phone box (on foot)
+    EQUB 11                 \ drop-off
+    EQUB 3                  \ garage
+    EQUB 10                 \ cash machine (on foot)
+    EQUB 3,0,0              \ sand (was lock-ups), rock (scrapyard), whitewashed houses (prison)
+    EQUB 3                  \ a lock-up door (drive in)
+    EQUB 3                  \ the car crusher
+    EQUB 0                  \ the hospital
+    EQUB 0,0,0,0,0          \ an almond tree, the big olive (four quarters)
+    EQUB 0,0                \ a nightclub's roof (was Pepe's workshop roof - test 32), the workshop's doors
+    EQUB 0                  \ a finca's module, its terracotta roof
+

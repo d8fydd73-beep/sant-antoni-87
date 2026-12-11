@@ -1,0 +1,318 @@
+\ ===========================================================================
+\ VICE87 - the tow truck (bank B).  It's parked at the scrapyard.  In it, T
+\ hooks the car (or wreck) just behind and T lets it go; the car swings
+\ round behind as you drive.  Stop on the crusher and what's on the hook is
+\ scrap.  Sat in the truck with nothing on, the radio gives out tow jobs.
+\ ===========================================================================
+
+
+.tow
+    LDA mode : BEQ tww0
+    LDA pcol : CMP #TOWCOL : BEQ tww1
+    CMP #LORRYCOL : BEQ tww1                  \ (the lorry hitches its trailer the same way)
+.tww0
+    \ out of the truck (or wrecked, or busted): the car's let go where it is
+    LDA #0 : STA towin : STA towt
+    JMP unhook
+.tww1
+    LDA towin : BNE tww2
+    INC towin
+    LDA jstate : BNE tww2                     \ (a job's message matters more)
+    LDX #LO(m_truck) : LDY #HI(m_truck)
+    LDA pcol : CMP #LORRYCOL : BNE P%+6
+    LDX #LO(m_lorry) : LDY #HI(m_lorry)
+    JSR setmsg
+.tww2
+    \ T: hook up, or let go
+    LDA #129 : LDX #256-36 : LDY #&FF : JSR &FFF4
+    CPX #&FF : BEQ tww3
+    LDA #0 : STA tkey
+    JMP tww5
+.tww3
+    LDA tkey : BNE tww5
+    INC tkey
+    LDA towobj : BMI tww4
+    JSR unhook
+    LDX #LO(m_letgo) : LDY #HI(m_letgo) : JSR setmsg
+    JMP tww5
+.tww4
+    JSR hook
+.tww5
+    LDA towobj : BMI towdisp
+    JMP towmove
+
+\ ---- the radio: nothing on the hook, no job, no police: a tow job ----
+.towdisp
+    LDA jstate : ORA wanted : BEQ tdp1
+    LDA #0 : STA towt
+    RTS
+.tdp1
+    INC towt : LDA towt : CMP #100 : BCC tdp9  \ (4 seconds)
+    LDA #0 : STA towt
+    LDA pcol : CMP #LORRYCOL : BNE tdp1t
+    JMP haulout
+.tdp1t
+    LDA towk : CLC : ADC #TOWJOB0 : STA job
+    INC towk : LDA towk : CMP #NTOW : BCC tdp2
+    LDA #0 : STA towk
+.tdp2
+    LDX job : LDA jobtime,X : STA jtime
+    LDA #0 : STA jsub
+    LDA #&FF : STA jcar
+    JSR spawncar
+    LDA jcar : BMI tdp9                       \ (no room for it)
+    LDA #1 : STA jbroke
+    LDX job : LDA jobpick,X
+    LDY #1 : JSR settarget
+    LDA #HF_TIME : ORA hudf : STA hudf
+    LDA #SFX_BEEP : JSR sfx
+    LDX job : LDA jobpick,X
+    LDX #LO(m_towjob) : LDY #HI(m_towjob)
+    JMP placemsg
+.tdp9
+    RTS
+
+\ ---- a tow job, each frame (from jobs) ----
+\ ---- the lorry's radio: a trailer to haul (from towdisp) ----
+.haulout
+    LDA haulk : CLC : ADC #HAULJOB0 : STA job
+    INC haulk : LDA haulk : CMP #NHAUL : BCC hlo1
+    LDA #0 : STA haulk
+.hlo1
+    JSR freeslot : BCC P%+3 : RTS
+    STY jcar
+    LDA #OB_TRAILER : STA OTYPE,Y
+    LDX job : LDA jobpick,X : TAX
+    LDA placex,X : CLC : ADC #XMARGIN : STA OXH,Y : LDA #&80 : STA OXL,Y
+    LDA placey,X : CLC : ADC #MARGIN : STA OYH,Y : LDA #&80 : STA OYL,Y
+    LDA #12 : STA OH,Y
+    LDA #TRAILCOL : STA OCOL,Y
+    LDA #0 : STA ODMG,Y : STA ODRAWN,Y : STA OFRM,Y : STA OSPD,Y
+    STA OHOME,Y : STA OABT,Y : STA OLOCK,Y : STA jbroke
+    LDA #1 : STA ONEED,Y
+    LDX job : LDA jobtime,X : STA jtime
+    LDA #0 : STA jsub
+    LDA jobpick,X : LDY #1 : JSR settarget
+    LDA #HF_TIME : ORA hudf : STA hudf
+    LDA #SFX_BEEP : JSR sfx
+    LDX job : LDA jobpick,X
+    LDX #LO(m_hauljob) : LDY #HI(m_hauljob)
+    JMP placemsg
+
+.towjob
+    LDX jcar : LDA OTYPE,X : CMP #OB_CAR : BEQ tw_j1
+    CMP #OB_TRAILER : BEQ tw_j1
+    CMP #OB_TOWED : BEQ tw_j1
+    LDA #5 : JSR losecred
+    JSR endjob
+    LDX #LO(m_lost) : LDY #HI(m_lost) : JMP setmsg
+.tw_j1
+    CPX towobj : BEQ tw_j3
+    \ not on the hook
+    LDA jstate : CMP #1 : BEQ tw_j9            \ (still to fetch)
+    \ let go on the way: back to it, wherever it was left
+    LDA #1 : STA tmp3
+    LDA OYH,X : SEC : SBC #MARGIN : TAY
+    LDA OXH,X : SEC : SBC #XMARGIN
+    JSR settxy
+    LDX #LO(m_backhook) : LDY #HI(m_backhook) : JMP setmsg
+.tw_j3
+    LDA jstate : CMP #1 : BNE tw_j4
+    \ hooked: now where it's going
+    LDX job : LDA jobdrop,X : LDY #2 : JSR settarget
+    LDX job : LDA jobdrop,X
+    LDY pcol : CPY #LORRYCOL : BEQ tw_j3l
+    LDX #LO(m_towto) : LDY #HI(m_towto)
+    JMP placemsg
+.tw_j3l
+    LDX #LO(m_haulto) : LDY #HI(m_haulto)
+    JMP placemsg
+.tw_j4
+    \ stopped on the square with it?  Delivered: it's taken off your hands
+    LDA ptx : CMP jx : BNE tw_j9
+    LDA pty : CMP jy : BNE tw_j9
+    LDA ps : BNE tw_j9
+    LDX towobj : LDA #OB_NONE : STA OTYPE,X
+    LDA #&FF : STA towobj
+    LDA #0 : STA jbroke
+    JMP jb8
+.tw_j9
+    RTS
+
+\ ---- T: hook the car or wreck just behind the truck (nearly stopped) ----
+.hook
+    LDA ps : JSR absa : CMP #16 : BCC P%+5 : JMP hok9
+    \ the point a car's length behind
+    LDY mh
+    LDA pxl : SEC : SBC towdx,Y : STA tmp : LDA pxh : SBC towdxh,Y : STA tmp2
+    LDA tmp : SEC : SBC towdx,Y : STA tmp : LDA tmp2 : SBC towdxh,Y : STA tmp2
+    LDA pyl : SEC : SBC towdy,Y : STA tmp3 : LDA pyh : SBC towdyh,Y : STA tmp4
+    LDA tmp3 : SEC : SBC towdy,Y : STA tmp3 : LDA tmp4 : SBC towdyh,Y : STA tmp4
+    LDA #0 : STA haulf
+    LDA pcol : CMP #LORRYCOL : BNE P%+5 : INC haulf
+    LDX #NOBJ-1
+.hok1
+    LDA OTYPE,X
+    LDY haulf : BEQ hok1t
+    CMP #OB_TRAILER : BEQ hok2                \ (the lorry: only a trailer)
+    BNE hok8
+.hok1t
+    CMP #OB_CAR : BEQ hok2
+    CMP #OB_WRECK : BNE hok8
+.hok2
+    LDA OXL,X : SEC : SBC tmp : STA dl : LDA OXH,X : SBC tmp2 : JSR absdl
+    BNE hok8 : LDA dl : CMP #&B0 : BCS hok8
+    LDA OYL,X : SEC : SBC tmp3 : STA dl : LDA OYH,X : SBC tmp4 : JSR absdl
+    BNE hok8 : LDA dl : CMP #&B0 : BCS hok8
+    \ got it: it's moved to a new slot as something that moves (its old
+    \ picture is taken off by the sprites, as for any car taken away)
+    LDA OTYPE,X : CMP #OB_WRECK : BNE hok3
+    LDA #&FF : STA OCOL,X                    \ (a wreck on the hook)
+.hok3
+    LDA #OB_TOWED : JSR reslot : BCS hok9
+    STY towobj
+    LDA #0 : STA towacc
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(m_hooked) : LDY #HI(m_hooked) : JMP setmsg
+.hok8
+    DEX : BNE hok1
+    LDX #LO(m_nohook) : LDY #HI(m_nohook) : JMP setmsg
+.hok9
+    RTS
+
+\ ---- let it go: a parked car (or a wreck) again, where it is ----
+.unhook
+    LDX towobj : BMI uho9
+    LDA #&FF : STA towobj
+    LDA OTYPE,X : CMP #OB_TOWED : BNE uho9   \ (gone already: busted)
+    LDA #OB_CAR
+    LDY OCOL,X : BPL uho0
+    LDA #OB_WRECK
+.uho0
+    CPY #TRAILCOL : BNE uho1
+    LDA #OB_TRAILER
+.uho1
+    JSR reslot : BCS uho9
+    LDA #1 : STA ONEED,Y
+.uho9
+    RTS
+
+\ object X becomes type A in a new slot Y (its old one's freed, so its
+\ picture comes off); carry set = no room (it stays as it was)
+.reslot
+    STA tmp
+    JSR freeslot : BCS rsl9
+    LDA tmp : STA OTYPE,Y
+    LDA OXL,X : STA OXL,Y : LDA OXH,X : STA OXH,Y
+    LDA OYL,X : STA OYL,Y : LDA OYH,X : STA OYH,Y
+    LDA OH,X : STA OH,Y : LDA OCOL,X : STA OCOL,Y : LDA ODMG,X : STA ODMG,Y
+    LDA #0 : STA ODRAWN,Y : STA ONEED,Y : STA OFRM,Y : STA OSPD,Y
+    LDA OHOME,X : STA OHOME,Y : LDA OABT,X : STA OABT,Y : LDA OLOCK,X : STA OLOCK,Y
+    LDA #0 : STA OHOME,X : STA OABT,X
+    LDA #OB_NONE : STA OTYPE,X
+    CPX jcar : BNE rsl8
+    STY jcar
+.rsl8
+    CLC
+.rsl9
+    RTS
+
+\ |A:dl| -> A = high byte (0 if within 256), dl = low
+.absdl
+    BPL adl9
+    PHA : LDA dl : EOR #&FF : CLC : ADC #1 : STA dl
+    PLA : EOR #&FF : ADC #0
+.adl9
+    RTS
+
+\ ---- on the hook: it swings round behind the truck as you go ----
+.towmove
+    LDX towobj
+    LDA OTYPE,X : CMP #OB_TOWED : BEQ tmv0
+    LDA #&FF : STA towobj
+    RTS
+.tmv0
+    \ not too fast with a car on the back
+    LDA ps : BMI tmv0a
+    CMP #81 : BCC tmv0b : LDA #80 : STA ps : BNE tmv0b
+.tmv0a
+    CMP #256-48 : BCS tmv0b : LDA #256-48 : STA ps
+.tmv0b
+    \ one step round towards the truck's heading for every bit of road
+    LDA ps : JSR absa : CLC : ADC towacc : STA towacc
+    BCS tmv1
+    CMP #72 : BCC tmv2
+.tmv1
+    LDA #0 : STA towacc
+    LDA mh : SEC : SBC OH,X : AND #15 : BEQ tmv2
+    CMP #8 : BCS tmv1b
+    LDA OH,X : CLC : ADC #1 : JMP tmv1c
+.tmv1b
+    LDA OH,X : SEC : SBC #1
+.tmv1c
+    AND #15 : STA OH,X
+.tmv2
+    \ the hitch, half a length behind the truck; the car half a length behind that
+    LDY mh
+    LDA pxl : SEC : SBC towdx,Y : STA tmp : LDA pxh : SBC towdxh,Y : STA tmp2
+    LDA pyl : SEC : SBC towdy,Y : STA tmp3 : LDA pyh : SBC towdyh,Y : STA tmp4
+    LDY OH,X
+    LDA tmp : SEC : SBC towdx,Y : STA OXL,X : LDA tmp2 : SBC towdxh,Y : STA OXH,X
+    LDA tmp3 : SEC : SBC towdy,Y : STA OYL,X : LDA tmp4 : SBC towdyh,Y : STA OYH,X
+    RTS
+
+\ ---- the crusher, with a car on the hook (from crusher) ----
+.towcrush
+    LDX towobj
+    LDA OCOL,X : CMP #TRAILCOL : BEQ tcr0      \ (not a trailer)
+    CPX jcar : BNE tcr1
+.tcr0
+    LDA #SFX_NO : JSR sfx
+    LDX #LO(m_notjob) : LDY #HI(m_notjob) : JSR setmsg
+    SEC : RTS
+.tcr1
+    LDA #OB_NONE : STA OTYPE,X
+    LDA #&FF : STA towobj
+    LDA #25                                  \ a wreck: £25
+    LDY OCOL,X : BMI tcr2
+    LDA ODMG,X : ASL A : STA tmp              \ a car: £100 less £2 a point of damage
+    LDA #100 : SEC : SBC tmp
+.tcr2
+    CLC : RTS                                \ (A = the price: crusher pays it)
+
+\ "message" + a place's name: A = place, X/Y = the message (12 characters)
+.placemsg
+    STX src : STY src+1
+    ASL A : ASL A : ASL A : STA tmp           \ (names are 8 characters)
+    LDY #0
+.plm1
+    LDA (src),Y : BEQ plm1x
+    STA msgbuf,Y : INY : BNE plm1
+.plm1x
+    LDX tmp : LDA #8 : STA tmp2
+.plm2
+    LDA placename,X : STA msgbuf,Y
+    INX : INY : DEC tmp2 : BNE plm2
+.plm3
+    CPY #20 : BCS plm4
+    LDA #' ' : STA msgbuf,Y : INY : BNE plm3
+.plm4
+    LDA #0 : STA msgbuf+20
+    LDX #LO(msgbuf) : LDY #HI(msgbuf) : JMP setmsg
+
+
+.towdx  EQUB LO(136),LO(126),LO(96),LO(52),LO(0),LO(-52),LO(-96),LO(-126),LO(-136),LO(-126),LO(-96),LO(-52),LO(0),LO(52),LO(96),LO(126)
+.towdxh EQUB HI(136),HI(126),HI(96),HI(52),HI(0),HI(-52),HI(-96),HI(-126),HI(-136),HI(-126),HI(-96),HI(-52),HI(0),HI(52),HI(96),HI(126)
+.towdy  EQUB LO(0),LO(52),LO(96),LO(126),LO(136),LO(126),LO(96),LO(52),LO(0),LO(-52),LO(-96),LO(-126),LO(-136),LO(-126),LO(-96),LO(-52)
+.towdyh EQUB HI(0),HI(52),HI(96),HI(126),HI(136),HI(126),HI(96),HI(52),HI(0),HI(-52),HI(-96),HI(-126),HI(-136),HI(-126),HI(-96),HI(-52)
+
+.m_truck   EQUS "TOW TRUCK: T TO HOOK", 0
+.m_lorry   EQUS "LORRY: T HITCHES UP ", 0
+.m_hauljob EQUS "TRAILER AT ", 0
+.m_haulto  EQUS "HAUL IT TO ", 0
+.m_hooked  EQUS "HOOKED: T LETS GO   ", 0
+.m_nohook  EQUS "NOTHING TO HOOK     ", 0
+.m_letgo   EQUS "LET GO              ", 0
+.m_towjob  EQUS "TOW: CAR AT ", 0
+.m_towto   EQUS "TOW IT TO ", 0
+.m_backhook EQUS "GO BACK FOR THE CAR ", 0

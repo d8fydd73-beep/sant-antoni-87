@@ -1,0 +1,174 @@
+Map editor:
+
+Sant Antoni 87 map editor 
+https://claude.ai/artifact/5PRYAxVgonXUEqebkWURNY
+
+
+I was not sure what to do with the crowbar? Pressing F1 shows that you have it but I was not able to drop it by pressing F1 again. Perhaps pressing F1 again. Should have you holding it. Pressing it a third time drops it pressing it a fourth time. Picks it back up again. This way you could be holding it. I was thinking that it would be good if you were holding the crowbar and you go to break into a car. You you don't get to hack it. You break in instantly but the police are always after you. Also, if you are wielding it and you hit somebody, it should do more damage. I also think that when you do the pickup and drop off of narcotics or people that the locations should be much further apart like up in the farmland or down on the pier.
+
+ The map is almost perfect but I think it needs the second harbour wall on the left hand side with the lighthouse at the bottom. This can be wide enough to have a road almost to the end as this is what the actual harbour wall is like. Perhaps a motorcycle can drive down the footpath all the way to the end, but otherwise you can drive a certain way and then you have to get out and walk. This needs to be straight in line like the current harbour. Jetty not diagonal like the original was. 
+
+I have edited it but see if it needs improvement?
+SA87EDITS 1  105x112
+R 77 12 1 rock
+R 77 13 1 road
+R 78 12 1 rock
+R 78 13 1 road
+R 79 12 1 rock
+R 79 13 2 town
+R 79 15 2 road
+R 79 17 6 quay
+R 80 12 1 rock
+R 80 13 2 town
+R 80 15 2 road
+R 80 17 6 quay
+R 81 12 1 rock
+R 81 13 2 town
+R 81 15 2 road
+R 82 12 1 rock
+R 82 13 2 town
+R 82 15 2 road
+R 83 12 1 rock
+R 83 13 2 town
+R 83 15 2 road
+R 84 11 1 rock
+R 84 12 3 town
+R 84 15 2 road
+R 85 11 1 rock
+R 85 12 2 town
+R 85 14 3 road
+R 86 11 1 rock
+R 86 12 2 town
+R 86 14 3 road
+R 87 11 1 rock
+R 87 12 2 town
+R 87 14 3 road
+R 88 11 1 rock
+R 88 12 2 town
+R 88 14 3 road
+R 89 11 1 rock
+R 89 12 2 town
+R 89 14 3 road
+R 90 11 1 rock
+R 90 12 2 town
+R 90 14 3 road
+R 91 11 1 rock
+R 91 12 2 town
+R 91 14 3 road
+R 92 11 1 rock
+R 92 12 2 town
+R 92 14 3 road
+R 93 11 1 rock
+R 93 12 2 town
+R 93 14 3 road
+R 94 11 1 rock
+R 94 12 2 town
+R 94 14 3 road
+R 95 11 1 rock
+R 95 12 2 town
+R 95 14 3 road
+R 96 11 1 rock
+R 96 12 2 town
+R 96 14 3 road
+R 97 11 1 rock
+R 97 12 2 town
+R 97 14 3 road
+R 98 11 1 rock
+R 98 12 2 town
+R 98 14 3 road
+R 99 11 1 rock
+R 99 12 2 town
+R 99 14 3 road
+R 100 9 3 rock
+R 100 12 2 quay
+R 100 14 2 rock
+R 100 16 1 road
+R 101 9 1 rock
+R 101 10 5 quay
+R 101 15 1 rock
+R 102 9 1 rock
+R 102 10 1 quay
+R 102 11 3 bldg
+R 102 14 1 quay
+R 102 15 1 rock
+R 103 9 1 rock
+R 103 10 1 quay
+R 103 11 1 bldg
+R 103 12 1 light
+R 103 13 1 bldg
+R 103 14 1 quay
+R 103 15 1 rock
+R 104 9 1 rock
+R 104 10 1 quay
+R 104 11 3 bldg
+R 104 14 1 quay
+R 104 15 1 rock
+R 105 9 1 rock
+R 105 10 5 quay
+R 105 15 1 rock
+R 106 9 7 rock
+Z 84 28 2
+Z 84 35 2
+Z 85 14 1
+Z 85 28 2
+Z 85 35 2
+Z 86 14 1
+Z 86 34 1
+Z 86 41 1
+Z 87 14 1
+Z 87 30 5
+Z 87 37 5
+Z 88 14 1
+Z 88 34 1
+Z 88 41 1
+Z 89 14 1
+Z 89 30 5
+Z 89 37 5
+Z 90 14 1
+Z 90 34 1
+Z 90 41 1
+Z 91 14 1
+Z 92 14 1
+Z 93 14 1
+Z 93 34 1
+Z 93 41 1
+Z 94 14 1
+Z 94 30 5
+Z 94 37 5
+Z 95 14 1
+Z 95 34 1
+Z 95 41 1
+Z 96 14 1
+Z 96 30 5
+Z 96 37 5
+Z 97 14 1
+Z 97 34 1
+Z 97 41 1
+Z 98 14 1
+L 48 39 Esglesia
+L 55 39 Policia Local
+L 55 67 Ajuntament
+L 48 53 Mercat
+L 76 53 The Egg
+L 83 53 Centre de Salut
+L 69 53 Bus station
+L 55 32 Mercadona
+L 97 60 Lidl
+L 16 60 Cafe del Mar
+L 90 74 Eden
+L 97 81 Es Paradis
+L 50 105 Lighthouse
+L 34 88 Private marina
+L 69 81 Ferry
+L 11 4 Cala Gracio
+L 34 1 To Cala Salada
+L 104 51 To Ibiza
+L 34 67 West End
+L 69 32 Parc
+L 85 88 S'Arenal
+L 25 11 Old bus
+L 73 32 Scrapyard
+L 99 36 Warehouses
+L 14 103 Lighthouse
+
+I just did the bank robbery but left the crew behind. In this instance, if you drive away the police should turn up straight away and the next phone you go to should be a job to go and break them out.   I also did one of the bank jobs and the location was the very end of the pier so they ran into the water. This makes me think that actually it'd be a really good idea to have stuff in this location, but there should be boats. There could also be jobs that include driving stolen cars onto boats. Or towing them onto boats. But if you take the crew to a job and they then go onto the boat it's a drug smuggling job.  

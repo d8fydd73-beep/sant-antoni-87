@@ -1,0 +1,7 @@
+# build output
+game/out/
+__pycache__/
+*.pyc
+# scratch files from testing
+game/x*_tmp.py
+*.osm

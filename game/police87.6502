@@ -1,0 +1,1265 @@
+\ ===========================================================================
+\ VICE87 bank B: the police and wanted stars, BUSTED, cash machines, and the
+\ people who walk about (a heist crew).
+\ ===========================================================================
+
+bankl   = &1060    \ 2: money in the bank
+wantedt = &1062    \ 2: frames with no police near (stars fade)
+spawnt  = &1064    \ frames to the next police car
+bustt   = &1065    \ frames a police car has had you boxed in
+bumpt   = &1066    \ frames before ramming the police counts again
+hped    = &1067    \ slot of the person walking (&FF: none)
+hcrew   = &1068    \ crew in the car
+hwait   = &1069    \ 2: frames the crew are inside
+atmkey  = &106B    \ a cash machine key is still held down
+lwanted = &106C
+spside  = &106D    \ which side the next police car comes from
+pedspd  = &106E
+jstole  = &106F    \ 1 once the job car has been stolen (one lot of stars)
+ptxl    = &1090    \ 4: where the person is walking to (x, y; 1/256 tiles)
+ptxh    = &1091
+ptyl    = &1092
+ptyh    = &1093
+pscr    = &1094    \ 4: scratch
+OSTUCK  = &15A8    \ 16: frames each police car has been stuck
+ORV     = &15C0    \ 16: frames each police car backs up for
+rndl    = &1098
+rndh    = &1099
+OLINK   = &15D8    \ 16: a police car's officer, an officer's car (&FF: none)
+ramt    = &10B0    \ frames before a police car's ram counts again
+bust2   = &10B1    \ frames an officer has had his hand on your car door
+lpstart = &10B2    \ who moves first at the end of the next frame
+lpcnt   = &10B3
+OMOVED  = &15F0
+OPLAN   = &1608    \ 24: traffic: the turn it means to take at this junction (&FF none); walkers: &FE standing
+OLAST   = &1620    \ 24: traffic: the last tile along its road
+
+MAXWANTED = 5
+
+\ ---------------------------------------------------------------------------
+\ once a frame
+\ ---------------------------------------------------------------------------
+.police
+    \ ramming a police car is a crime
+    LDA bumpt : BEQ po1 : DEC bumpt
+.po1
+    \ road rage: still after you?  Calming down (every 4th frame)
+    LDX angry : BMI po0z
+    LDA OTYPE,X : CMP #OB_TRAF : BEQ po0y
+    LDA #&FF : STA angry : JMP po0z
+.po0y
+    \ on foot in his way at speed: knocked down - a heart gone
+    LDA mode : BNE po0w
+    LDA ramt : BNE po0w
+    LDA OSPD,X : JSR absa : CMP #24 : BCC po0w
+    JSR copdist : JSR absd : LDA dh : BNE po0w : LDA dl : CMP #&90 : BCS po0w
+    LDA tmp : STA dl : LDA tmp2 : STA dh : JSR absd : LDA dh : BNE po0w : LDA dl : CMP #&90 : BCS po0w
+    LDA #50 : STA ramt
+    LDA #NFX_THUD : JSR nfx
+    LDX #LO(m_runover) : LDY #HI(m_runover) : JSR setmsg
+    JSR hurt
+    LDX angry
+.po0w
+    LDA vcount : AND #6 : BNE po0z
+    LDA angryt : BEQ po0z : DEC angryt
+.po0z
+    LDA punt : BEQ po0v : DEC punt
+.po0v
+    JSR punch
+    LDA badt : BEQ po0u : DEC badt
+.po0u
+    \ along the pavement at speed in front of the police (every 4th frame)
+    LDA vcount : AND #6 : BNE po0t
+    LDA mode : BEQ po0s
+    LDA copseen : BEQ po0s
+    LDA ps : JSR absa : CMP #32 : BCC po0s
+    CMP #SPEEDING : BCC po0p
+    JSR baddrive : JMP po0s                   \ (flat out past the police)
+.po0p
+    LDA ptx : STA gx : LDA pty : STA gy
+    JSR gettile : CMP #T_PAVE : BEQ po0r
+    CMP #T_GRASS : BNE po0s
+.po0r
+    INC pavet : LDA pavet : CMP #6 : BCC po0t
+    JSR baddrive
+.po0s
+    LDA #0 : STA pavet
+.po0t
+    LDX bumpobj : CPX #&FF : BEQ po2
+    LDA #&FF : STA bumpobj
+    LDA OTYPE,X : CMP #OB_TRAF : BNE po1c
+    \ you rammed a car in the traffic: if the police saw, a star
+    LDA copseen : BEQ po1t
+    LDA lasthit : CMP #24 : BCC po1t
+    TXA : PHA : JSR baddrive : PLA : TAX
+.po1t
+    \ ... and its driver comes after you
+    LDA angry : BPL po2                       \ (one at a time)
+    LDA lasthit : CMP #RAGEHIT : BCC po2
+    STX angry
+    LDA #150 : STA angryt                     \ (about 24 seconds)
+    LDA #&FF : STA OLINK,X
+    LDA #0 : STA ORV,X : STA OSTUCK,X : STA OKEYS,X : STA OFRM,X
+    LDA #SFX_NO : JSR sfx
+    LDX #LO(m_rage) : LDY #HI(m_rage) : JSR setmsg
+    JMP po2
+.po1c
+    CMP #OB_COP : BNE po2
+    LDA bumpt : BNE po2
+    LDA #50 : STA bumpt
+    JSR morewanted
+.po2
+    \ a police car ramming you: from three stars it damages your car
+    LDA ramt : BEQ pr1 : DEC ramt
+.pr1
+    LDX copbump : CPX #&FF : BEQ pr9
+    LDA #&FF : STA copbump
+    CPX angry : BNE prc
+    \ the angry driver ramming you
+    LDA ramt : BNE pr9 : LDA mode : BEQ pr9
+    LDA OSPD,X : JSR absa : CMP #32 : BCC pr9
+    LDA #25 : STA ramt
+    LDA pdmg : CLC : ADC #2 : STA pdmg
+    JMP pr9
+.prc
+    LDA OTYPE,X : CMP #OB_COP : BNE pr9
+    LDA ramt : BNE pr9
+    LDA mode : BEQ pr9
+    LDA wanted : CMP #3 : BCC pr9
+    LDA OSPD,X : JSR absa : CMP #40 : BCC pr9
+    LDA #25 : STA ramt
+    LDA wanted : SEC : SBC #1 : CLC : ADC pdmg : STA pdmg   \ (2 to 4 a hit)
+.pr9
+    JSR copcount
+    \ more police wanted?
+    LDX wanted : LDA copsneeded,X : CMP pscr : BEQ po6 : BCC po6
+    LDA spawnt : BEQ po5
+    DEC spawnt : JMP po6
+.po5
+    JSR spawncop
+    LDA #50 : STA spawnt
+.po6
+    \ stars fade while no police can see you (none on the screen): quickly
+    \ at one star, slowly at four; five stars never fade
+    LDA wanted : BEQ po7
+    CMP #MAXWANTED : BCS po7
+    LDA pscr+1 : BNE po7
+    INC wantedt : BNE po6a : INC wantedt+1
+.po6a
+    LDX wanted
+    LDA wantedt+1 : CMP fadeh,X : BCC po9 : BNE po6b
+    LDA wantedt : CMP fadel,X : BCC po9
+.po6b
+    DEC wanted
+.po7
+    LDA #0 : STA wantedt : STA wantedt+1
+.po9
+    JMP bustq
+
+\ frames out of sight for a star to fade, by stars (1-4)
+.fadel EQUB 0, LO(100), LO(175), LO(300), LO(500), 0
+.fadeh EQUB 0, HI(100), HI(175), HI(300), HI(500), &FF
+
+\ ---------------------------------------------------------------------------
+\ The police move at the end of the frame, in the time the screen work
+\ leaves: only in the picture's second TV frame, and only while the beam
+\ has a good way to go (User VIA T2 counts down at 1MHz from &FFFF at
+\ vsync).  Each takes its turn; whoever's left waits for the next frame,
+\ and the next frame starts with them.
+\ ---------------------------------------------------------------------------
+.earlypolice
+    LDA #0 : JMP lp00
+.latepolice
+    LDA #1
+.lp00
+    STA pscr+2
+    LDA vcount : SEC : SBC lastv : CMP pscr+2 : BNE lp9
+    LDA UVIA+9 : CMP #&CD : BCC lp9
+    LDX lpstart
+    CPX #NOBJ+1 : BCC lp0
+    LDX #NOBJ
+.lp0
+    LDA #NOBJ-1 : STA lpcnt
+.po3
+    DEX : BNE po3a
+    LDX #NOBJ-1
+.po3a
+    LDA OTYPE,X : CMP #OB_OFFICER : BCC po3c   \ (police, traffic, people walking)
+    CMP #OB_WALKER+1 : BCC po3b
+.po3c
+    CMP #OB_THUG : BEQ po3b
+    CMP #OB_COP : BNE po4
+.po3b
+    LDA OMOVED,X : CMP lastv : BEQ po4        \ (moved already this picture)
+    LDA UVIA+9 : CMP #&CD : BCC lpstop        \ (over ~26000 cycles gone: stop)
+    LDA lastv : STA OMOVED,X
+    STX pscr+3
+    JSR moveone
+    LDX pscr+3
+.po4
+    DEC lpcnt : BNE po3
+.lp9
+    RTS
+.lpstop
+    INX : STX lpstart                          \ this one goes first next time
+    RTS
+.moveone
+    LDA OTYPE,X : CMP #OB_OFFICER : BEQ mo1
+    CMP #OB_THUG : BNE P%+5 : JMP thugai
+    CMP #OB_TRAF : BEQ mo2
+    CMP #OB_WALKER : BEQ mo3
+    JMP copai
+.mo1
+    JMP offai
+.mo2
+    JMP trafai
+.mo3
+    JMP walkai
+
+.copspeeds  EQUB 0, 72, 96, 112, 112, 112
+.copsneeded EQUB 0, 1, 1, 2, 2, 3
+.offspeeds  EQUB 24, 24, 28, 32, 36, 40       \ (you run at 40)
+
+\ one more star (A free)
+.morewanted
+    LDA wanted : CMP #MAXWANTED : BCS mw9
+    INC wanted
+.mw9
+    LDA #0 : STA wantedt : STA wantedt+1
+    RTS
+
+\ police cars in pscr; pscr+1 = 1 if a police car or officer is on the screen
+.copcount
+    LDA #0 : STA pscr : STA pscr+1
+    LDX #NOBJ-1
+.cc1x
+    LDA OTYPE,X : CMP #OB_COP : BEQ cc1y
+    CMP #OB_TRAF : BNE cc1w                    \ (a police car out on patrol sees you too)
+    LDA OCOL,X : CMP #COPCOL : BEQ cc1z
+    LDA OTYPE,X
+.cc1w
+    CMP #OB_OFFICER : BNE cc2x
+    JMP cc1z
+.cc1y
+    INC pscr
+.cc1z
+    JSR copdist
+    LDA dh : JSR absa : CMP #11 : BCS cc2x
+    LDA tmp2 : JSR absa : CMP #8 : BCS cc2x
+    LDA #1 : STA pscr+1
+.cc2x
+    DEX : BNE cc1x
+    LDA pscr+1 : STA copseen
+    RTS
+
+\ dl/dh = player x - object X's x, tmp/tmp2 = y difference (1/256 tiles);
+\ pscr+2 = the larger of |dx|, |dy| in whole tiles.  Keeps X.
+.copdist
+    LDA pxl : SEC : SBC OXL,X : STA dl
+    LDA pxh : SBC OXH,X : STA dh
+    LDA pyl : SEC : SBC OYL,X : STA tmp
+    LDA pyh : SBC OYH,X : STA tmp2
+.dist2
+    LDA dh : JSR absa : STA pscr+2
+    LDA tmp2 : JSR absa : CMP pscr+2 : BCC cd9
+    STA pscr+2
+.cd9
+    RTS
+\ the same, from object X to object Y
+.objdist
+    LDA OXL,Y : SEC : SBC OXL,X : STA dl
+    LDA OXH,Y : SBC OXH,X : STA dh
+    LDA OYL,Y : SEC : SBC OYL,X : STA tmp
+    LDA OYH,Y : SBC OYH,X : STA tmp2
+    JMP dist2
+
+\ ---------------------------------------------------------------------------
+\ A police driver.  On the roads it heads for you along the grid: at a
+\ junction it takes the road that closes the bigger gap; close up it drives
+\ straight at you.  Up to two stars it brakes to box you in; from three it
+\ rams you (unless you're on foot).  Stopped close to you, an officer gets
+\ out and comes after you on foot; the car waits for him.  Stuck, it backs
+\ up a bit.
+\ ---------------------------------------------------------------------------
+\ ---------------------------------------------------------------------------
+\ A driver you pulled out who fights back: comes after you on foot (like an
+\ officer), hits you if he reaches you, and if you're sat nearly still in
+\ his car at the door, has you out and drives off in it - after you.  Gives
+\ up after ten seconds or so, or if you get away.
+\ ---------------------------------------------------------------------------
+.thugai
+    LDA #30 : STA copmax
+    LDX pscr+3
+    LDA OTIM,X : BNE P%+5 : JMP thquit
+    DEC OTIM,X
+    LDA OTIM,X : CMP #226 : BCC thup
+    RTS                                       \ (a second on the ground first)
+.thup
+    LDA ODMG,X : BPL P%+5 : JMP thquit       \ (had enough: off he runs)
+    JSR copdist
+    LDA pscr+2 : CMP #8 : BCC P%+5 : JMP thquit
+    LDA mode : BEQ thfoot
+    LDA ps : JSR absa : CMP #16 : BCC P%+5 : JMP thgo
+    JSR absd : LDA dh : BEQ P%+5 : JMP thgo : LDA dl : CMP #&B0 : BCC P%+5 : JMP thgo
+    LDA tmp : STA dl : LDA tmp2 : STA dh
+    JSR absd : LDA dh : BNE thgo : LDA dl : CMP #&B0 : BCS thgo
+    LDA ODMG,X : AND #&40 : BNE P%+5 : JMP takeback
+    \ someone off the street: drags you out of the car and fights on
+    JSR getout
+    LDX pscr+3
+    LDA mode : BNE thgo
+    LDA #30 : STA punt
+    LDA #NFX_THUD : JSR nfx
+    LDX #LO(m_pulled) : LDY #HI(m_pulled) : JSR setmsg
+    LDX pscr+3
+    RTS
+.thfoot
+    JSR absd : LDA dh : BNE thgo : LDA dl : CMP #&80 : BCS thgo
+    LDA tmp : STA dl : LDA tmp2 : STA dh
+    JSR absd : LDA dh : BNE thgo : LDA dl : CMP #&80 : BCS thgo
+    LDA punt : BNE thgo
+    LDA #30 : STA punt                        \ (a punch a second or so)
+    LDA #NFX_THUD : JSR nfx
+    LDX #LO(m_punched) : LDY #HI(m_punched) : JSR setmsg
+    JSR hurt
+    LDX pscr+3
+.thgo
+    JSR copdist
+    JMP ofsteer
+.thquit
+    LDA #OB_WALKER : STA OTYPE,X              \ had enough: off he runs
+    LDA #24 : STA OTIM,X
+    LDA #&FE : STA OPLAN,X
+    RTS
+.takeback
+    JSR freeslot : BCS thquit
+    LDA #OB_TRAF : STA OTYPE,Y
+    LDA pxl : STA OXL,Y : LDA pxh : STA OXH,Y
+    LDA pyl : STA OYL,Y : LDA pyh : STA OYH,Y
+    LDA ph : STA OH,Y : LDA pcol : STA OCOL,Y : LDA pdmg : STA ODMG,Y
+    LDA #0 : STA ODRAWN,Y : STA ONEED,Y : STA OFRM,Y : STA OSPD,Y : STA ORV,Y
+    STA OSTUCK,Y : STA OKEYS,Y : STA OTIM,Y : STA OHOME,Y : STA OABT,Y
+    LDA #&FF : STA OPLAN,Y : STA OLINK,Y
+    LDA #OB_NONE : STA OTYPE,X                \ (he's in it)
+    LDA angry : BPL tkb1
+    STY angry                                 \ and after you in it
+    LDA #150 : STA angryt
+    JMP tkb2
+.tkb1
+    LDA #&FE : STA OPLAN,Y                    \ (or he just sits there)
+.tkb2
+    JSR eject
+    LDA #SFX_NO : JSR sfx
+    LDX #LO(m_tookback) : LDY #HI(m_tookback) : JMP setmsg
+
+.angryai
+    \ road rage: a car from the traffic, driven like the police, ramming you
+    LDA #96 : STA copmax
+    JSR copdist
+    LDA pscr+2 : CMP #14 : BCC an1
+    LDA #OB_NONE : STA OTYPE,X                \ (lost you: gone)
+    LDA #&FF : STA angry
+    RTS
+.an1
+    LDA angryt : BNE an2
+    LDA #&FE : STA OPLAN,X                    \ calmed down: pulls over and stops
+    LDA #0 : STA OSPD,X
+    LDA #&FF : STA angry
+    RTS
+.an2
+    LDA ORV,X : BEQ an3
+    DEC ORV,X
+    LDA #2 + 1 : STA OKEYS,X                  \ (stuck: back up, turning)
+    JMP cago
+.an3
+    JMP ca2
+
+\ the police saw some bad driving: a star (only up to two this way, and
+\ not again for three seconds)
+\ knocked flat (X): a fighter on the ground for a second, then up
+.knockdown
+    LDA #OB_THUG : STA OTYPE,X
+    LDA #250 : STA OTIM,X
+    LDA #0 : STA OSPD,X : STA OKEYS,X : STA ORV,X : STA OSTUCK,X
+    LDA #&FF : STA OLINK,X : STA OPLAN,X
+    LDA #NFX_THUD : JMP nfx
+
+\ is object X within A (both ways) of you?  carry clear = yes
+.near
+    STA nlim
+    LDA pxl : SEC : SBC OXL,X : STA dl : LDA pxh : SBC OXH,X : STA dh
+    JSR absd : LDA dh : BNE nr9 : LDA dl : CMP nlim : BCS nr9
+    LDA pyl : SEC : SBC OYL,X : STA dl : LDA pyh : SBC OYH,X : STA dh
+    JSR absd : LDA dh : BNE nr9 : LDA dl : CMP nlim
+    RTS
+.nr9
+    SEC : RTS
+
+.pu9n
+    RTS
+\ SPACE on foot: a punch (not while you're at a lock or a safe)
+.punch
+    LDA pwind : BEQ pu0 : DEC pwind
+.pu0
+    LDA mode : BNE pu9n
+    LDA keys : AND #32 : BEQ pu9n : LDA keysold : AND #32 : BNE pu9n
+    LDA lpobj : CMP #&FF : BNE pu9n
+    LDA pickreq : CMP #&FF : BNE pu9n
+    LDA pwind : BNE pu9n
+    LDA #12 : STA pwind
+    LDX #NOBJ-1
+.pu1
+    LDA OTYPE,X : CMP #OB_WALKER : BEQ pu2
+    CMP #OB_OFFICER : BEQ pu2
+    CMP #OB_THUG : BNE pu8
+    LDA OTIM,X : CMP #226 : BCS pu8           \ (not one on the ground)
+.pu2
+    LDA #&A0 : JSR near : BCS pu8
+    LDA OTYPE,X : CMP #OB_OFFICER : BNE pu3
+    LDA #NFX_THUD : JSR nfx
+    JMP morewanted                            \ (hitting a policeman)
+.pu3
+    CMP #OB_THUG : BNE pu4
+    LDA wield : BNE pu3a                      \ (Sant Antoni: the crowbar - down in one)
+    INC ODMG,X : LDA ODMG,X : AND #3 : CMP #2 : BCS pu3a
+    LDA #NFX_THUD : JSR nfx
+    JMP pu7
+.pu3a
+    LDA ODMG,X : ORA #&80 : STA ODMG,X        \ two: down, and he's had enough
+    JMP pu5
+.pu4
+    LDA #&40 : LDY wield : BEQ P%+4 : LDA #&C0
+    STA ODMG,X                                \ someone you just hit: he'll get up and fight (the crowbar: he runs)
+.pu5
+    JSR knockdown
+.pu7
+    JMP baddrive
+.pu8
+    DEX : BNE pu1
+.pu9
+    RTS
+
+.baddrive
+    LDA copseen : BEQ bd9
+    LDA badt : BNE bd9
+    LDA wanted : CMP #2 : BCS bd9
+    LDA #75 : STA badt
+    JMP morewanted
+.bd9
+    RTS
+
+.copai
+    LDX wanted : LDA copspeeds,X : STA copmax
+    LDX pscr+3
+    JSR copdist
+    LDA pscr+2 : CMP #20 : BCC ca0
+    \ far away: gone (more come if you're still wanted), and its officer
+    LDY OLINK,X : CPY #&FF : BEQ caf1
+    LDA OTYPE,Y : CMP #OB_OFFICER : BNE caf1
+    LDA #OB_NONE : STA OTYPE,Y
+.caf1
+    LDA #OB_NONE : STA OTYPE,X
+    RTS
+.ca0
+    \ its officer is out: wait for him
+    LDA OLINK,X : CMP #&FF : BEQ ca0a
+    LDA #2 : STA OKEYS,X
+    JMP cago
+.ca0a
+    LDA wanted : BNE ca1
+    \ not wanted any more: they drive off
+    LDA #8 : STA OKEYS,X
+    JMP cago
+.ca1
+    LDA ORV,X : BEQ ca1a
+    DEC ORV,X
+    LDA #2 + 1 : STA OKEYS,X                  \ back up, turning
+    JMP cago
+.ca1a
+    \ stopped near you, and you're on foot or nearly stopped: out he gets
+    LDA pscr+2 : CMP #3 : BCS ca2
+    LDA OSPD,X : JSR absa : CMP #16 : BCS ca2
+    LDA mode : BEQ ca1b
+    LDA ps : JSR absa : CMP #24 : BCS ca2
+.ca1b
+    JSR newofficer
+    LDX pscr+3
+    LDA #2 : STA OKEYS,X
+    JMP cago
+.ca2
+    \ which way to go
+    JSR copdist
+    LDA pscr+2 : CMP #3 : BCC cadirj
+    JMP ca2b
+.cadirj
+    JMP cadirect
+.ca2b
+    LDA OXH,X : SEC : SBC #XMARGIN : TAY : LDA mod7,Y : STA tm
+    LDA OYH,X : SEC : SBC #MARGIN : TAY : LDA mod7,Y : STA tn
+    LDA tm : CMP #2 : BCS ca5                 \ not on a north-south road
+    LDA tn : CMP #2 : BCS ca4                 \ north-south road only
+    \ a junction: the road that closes the bigger gap
+    LDA dh : JSR absa : STA pscr+1
+    LDA tmp2 : JSR absa : CMP pscr+1 : BCS ca4b
+    JMP ca6b
+.ca4
+    \ on a north-south road: up or down towards you
+    LDA tmp2 : BNE ca4b
+    LDA OH,X : CMP #8 : BCC ca4c : LDA #12 : JMP casteer
+.ca4c
+    LDA #4 : JMP casteer
+.ca4b
+    LDA tmp2 : BMI ca4d : LDA #4 : JMP casteer
+.ca4d
+    LDA #12 : JMP casteer
+.ca5
+    LDA tn : CMP #2 : BCS cadirect            \ off the roads: straight at you
+.ca6
+    \ on an east-west road
+    LDA dh : BNE ca6b
+    LDA OH,X : CLC : ADC #4 : AND #15 : CMP #8 : BCC ca6c : LDA #8 : JMP casteer
+.ca6c
+    LDA #0 : JMP casteer
+.ca6b
+    LDA dh : BMI ca6d : LDA #0 : JMP casteer
+.ca6d
+    LDA #8 : JMP casteer
+.cadirect
+    JSR dir16                                 \ heading towards dl/dh, tmp/tmp2
+.casteer
+    \ A = heading wanted: steer towards it
+    SEC : SBC OH,X : AND #15 : STA pscr+1
+    LDA #0
+    LDY pscr+1 : BEQ ca8
+    CPY #9 : BCS ca7
+    LDA #1 : JMP ca8                          \ clockwise
+.ca7
+    LDA #4
+.ca8
+    STA OKEYS,X
+    \ the pedal: up to two stars (or with you on foot) brake when right on
+    \ top of you; from three stars, ram you (and road rage always does)
+    CPX angry : BEQ ca9
+    LDA mode : BEQ ca8a
+    LDA wanted : CMP #3 : BCS ca9
+.ca8a
+    JSR absd : LDA dh : BNE ca9 : LDA dl : CMP #&C0 : BCS ca9   \ (within 3/4 tile: brake)
+    LDA tmp : STA dl : LDA tmp2 : STA dh
+    JSR absd : LDA dh : CMP #2 : BCS ca9
+    LDA OKEYS,X : ORA #2 : STA OKEYS,X : JMP cago
+.ca9
+    LDA pscr+1 : CMP #3 : BCC ca10 : CMP #14 : BCS ca10
+    LDA OSPD,X : CMP #48 : BCC ca10 : CMP #&80 : BCS ca10
+    JMP cago                                  \ coast round the corner
+.ca10
+    LDA OKEYS,X : ORA #8 : STA OKEYS,X
+    \ stuck against something?
+    LDA OSPD,X : CLC : ADC #4 : CMP #9 : BCS ca11
+    INC OSTUCK,X : LDA OSTUCK,X : CMP #20 : BCC cago
+    LDA #18 : STA ORV,X
+.ca11
+    LDA #0 : STA OSTUCK,X
+.cago
+    STX aiobj
+    JSR copstep
+    LDX aiobj
+    \ wrecked?  It's gone; at one or two stars that loses you a star
+    LDA ODMG,X : CMP #48 : BCC cg9x
+    LDA #OB_WRECK : STA OTYPE,X              \ (it stays, burnt out)
+    LDA #0 : STA OSPD,X
+    LDA #NFX_BOOM : JSR nfx
+    CPX angry : BNE cgw
+    LDA #&FF : STA angry                      \ (road rage over)
+    RTS
+.cgw
+    LDY OLINK,X : CPY #&FF : BEQ cg8x
+    LDA #&FF : STA OLINK,Y                    \ (his car's gone: he's on his own)
+.cg8x
+    LDA wanted : BEQ cg9x : CMP #3 : BCS cg9x
+    DEC wanted
+    LDA #0 : STA wantedt : STA wantedt+1
+.cg9x
+    RTS
+
+\ an officer out of police car X (pscr+3)
+.newofficer
+    LDY #NOBJ-1
+.nf1
+    LDA OTYPE,Y : ORA ODRAWN,Y : BEQ nf2   \ (free, and its old picture gone)
+    DEY : BNE nf1
+    RTS                                       \ (no room)
+.nf2
+    LDA #OB_OFFICER : STA OTYPE,Y
+    LDA OXL,X : STA OXL,Y : LDA OXH,X : STA OXH,Y
+    LDA OYL,X : STA OYL,Y : LDA OYH,X : STA OYH,Y
+    LDA OH,X : AND #14 : STA OH,Y
+    LDA #0 : STA OSPD,Y : STA OFRM,Y : STA ODRAWN,Y : STA ODMG,Y : STA ORV,Y : STA OSTUCK,Y
+    LDA #0 : STA OKEYS,Y
+    TXA : STA OLINK,Y
+    TYA : STA OLINK,X
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ A police officer on foot: runs at you (a little slower than you can run,
+\ except at five stars).  If you drive off he goes back to his car and gets
+\ in; with no car left he gives up once you're well away.  Stuck against a
+\ wall, he steps sideways for a moment.
+\ ---------------------------------------------------------------------------
+.offai
+    LDX wanted : LDA offspeeds,X : STA copmax
+    LDX pscr+3
+    JSR copdist
+    LDA wanted : BEQ ofback
+    LDA mode : BEQ ofchase
+    LDA pscr+2 : CMP #7 : BCS ofback
+    LDA ps : JSR absa : CMP #40 : BCS ofback
+.ofchase
+    JSR copdist
+    JMP ofsteer
+.ofback
+    LDY OLINK,X : CPY #&FF : BEQ ofalone
+    LDA OTYPE,Y : CMP #OB_COP : BNE ofalone
+    JSR objdist
+    LDA dh : BNE ofsteer : LDA tmp2 : BNE ofsteer
+    \ back at the car (within a tile): in he gets
+    LDA #&FF : STA OLINK,Y
+    LDA #OB_NONE : STA OTYPE,X
+    RTS
+.ofalone
+    LDA #&FF : STA OLINK,X
+    LDA pscr+2 : CMP #10 : BCC of1
+    LDA #OB_NONE : STA OTYPE,X                \ gave up
+    RTS
+.of1
+    LDA #0 : STA OKEYS,X                       \ stands there
+    JMP ofgo
+.ofsteer
+    JSR dir16
+    LDY ORV,X : BEQ of2
+    DEC ORV,X
+    CLC : ADC #4 : AND #15                    \ (stepping round something)
+.of2
+    SEC : SBC OH,X : AND #15 : STA pscr+1
+    LDA #0
+    LDY pscr+1 : BEQ of4
+    CPY #9 : BCS of3
+    LDA #1 : JMP of4
+.of3
+    LDA #4
+.of4
+    STA OKEYS,X
+    \ run, unless turning right round
+    LDA pscr+1 : CMP #5 : BCC of5 : CMP #12 : BCC ofgo
+.of5
+    LDA OKEYS,X : ORA #8 : STA OKEYS,X
+.ofgo
+    LDA OXL,X : STA pscr : LDA OYL,X : STA pscr+1
+    STX aiobj
+    JSR copstep
+    LDX aiobj
+    \ not getting anywhere?
+    LDA OKEYS,X : AND #8 : BEQ of8
+    LDA OXL,X : CMP pscr : BNE of8
+    LDA OYL,X : CMP pscr+1 : BNE of8
+    INC OSTUCK,X : LDA OSTUCK,X : CMP #6 : BCC of9
+    LDA #12 : STA ORV,X
+.of8
+    LDA #0 : STA OSTUCK,X
+.of9
+    RTS
+
+\ heading 0-15 (in steps of 2) towards dl/dh (x) and tmp/tmp2 (y)
+.dir16
+    LDA dh : JSR absa : STA pscr+1
+    LDA tmp2 : JSR absa : STA pscr+2
+    \ mostly sideways, mostly up-down, or diagonal
+    ASL A : CMP pscr+1 : BCS d16a             \ 2|dy| >= |dx|: y counts
+    \ x only
+    LDA dh : BMI d16x : LDA #0 : RTS
+.d16x
+    LDA #8 : RTS
+.d16a
+    LDA pscr+1 : ASL A : CMP pscr+2 : BCS d16b \ 2|dx| >= |dy|: diagonal
+    LDA tmp2 : BMI d16y : LDA #4 : RTS
+.d16y
+    LDA #12 : RTS
+.d16b
+    LDA tmp2 : BMI d16c
+    LDA dh : BMI d16d : LDA #2 : RTS          \ down-right
+.d16d
+    LDA #6 : RTS                              \ down-left
+.d16c
+    LDA dh : BMI d16e : LDA #14 : RTS         \ up-right
+.d16e
+    LDA #10 : RTS                             \ up-left
+
+\ ---------------------------------------------------------------------------
+\ a police car just off the screen, on a road, facing you
+\ ---------------------------------------------------------------------------
+.scno0
+    RTS
+\ A up to the next road row/column (keeps it off the screen)
+.roadup
+    TAY
+.ru1
+    LDA mod7,Y : CMP #2 : BCC ru9
+    INY : BNE ru1
+.ru9
+    TYA : RTS
+.spawncop
+    LDY #NOBJ-1
+.sc1x
+    LDA OTYPE,Y : ORA ODRAWN,Y : BEQ sc2x   \ (free, and its old picture gone)
+    DEY : BNE sc1x
+    RTS
+.sc2x
+    STY pscr+3
+    INC spside : LDA spside : AND #3 : STA spside
+    \ a road row or column near you, 13 tiles across or 10 up/down
+    LDA spside : BEQ scr0 : CMP #1 : BEQ scr1 : CMP #2 : BEQ scr2
+    LDA pty : SEC : SBC #10 : JMP scr3a               \ above
+.scr2
+    LDA pty : CLC : ADC #10 : JSR roadup              \ below
+    JMP scr3b
+.scr3a
+    TAY : SEC : SBC mod7,Y                            \ (onto a road row)
+.scr3b
+    BMI scno0 : CMP #MAPH : BCS scno0
+    STA gy
+    LDA ptx : STA gx
+    JMP scr4
+.scr1
+    LDA ptx : SEC : SBC #13 : BMI scno0               \ left
+    TAY : SEC : SBC mod7,Y : JMP scr2a
+.scr0
+    LDA ptx : CLC : ADC #13 : JSR roadup              \ right
+.scr2a
+    BMI scno0 : CMP #MAPW : BCS scno0
+    STA gx
+.scr4
+    JSR gettile : CMP #T_PAVE : BCC scok              \ (roads are tiles 0-4)
+    RTS
+.scok
+    LDY pscr+3
+    LDA #OB_COP : STA OTYPE,Y
+    LDA #COPCOL : STA OCOL,Y
+    LDA gx : CLC : ADC #XMARGIN : STA OXH,Y : LDA #&80 : STA OXL,Y
+    LDA gy : CLC : ADC #MARGIN : STA OYH,Y : LDA #&80 : STA OYL,Y
+    LDA #0 : STA OSPD,Y : STA ODMG,Y : STA ODRAWN,Y : STA OFRM,Y : STA ORV,Y : STA OSTUCK,Y
+    LDA #&FF : STA OLINK,Y
+    LDA #8 : STA OKEYS,Y
+    \ face you
+    LDX pscr+3 : JSR copdist : JSR dir16
+    LDY pscr+3 : STA OH,Y
+.scno
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ BUSTED: a police car stopped right by you while you're stopped too
+\ ---------------------------------------------------------------------------
+.bustq
+    LDA wanted : BNE bq0
+    LDA #0 : STA bustt : STA bust2
+    RTS
+.bq0
+    \ officers: a hand on you (on foot) is BUSTED; at a stopped car's door
+    \ for half a second, you're DRAGGED OUT; drive into one fast and he's down
+    LDA #0 : STA pscr
+    LDX #NOBJ-1
+.bo1x
+    LDA OTYPE,X : CMP #OB_OFFICER : BNE bo9x
+    LDA pxl : SEC : SBC OXL,X : STA dl : LDA pxh : SBC OXH,X : STA dh
+    JSR absd : LDA dh : BNE bo9x : LDA dl : STA pscr+1
+    LDA pyl : SEC : SBC OYL,X : STA dl : LDA pyh : SBC OYH,X : STA dh
+    JSR absd : LDA dh : BNE bo9x
+    LDA dl : CMP pscr+1 : BCS bo2x : LDA pscr+1   \ A = the larger of |dx|, |dy|
+.bo2x
+    LDY mode : BNE bo3x
+    CMP #&70 : BCS bo9x
+    JMP busted
+.bo3x
+    STA pscr+1
+    LDA ps : JSR absa : CMP #32 : BCC bo4x
+    LDA pscr+1 : CMP #&A0 : BCS bo9x
+    \ run him down: he's out of it, and it's another star
+    LDA #OB_NONE : STA OTYPE,X
+    LDY OLINK,X : CPY #&FF : BEQ bo3y
+    LDA #&FF : STA OLINK,Y
+.bo3y
+    JSR morewanted
+    JMP bo9x
+.bo4x
+    CMP #16 : BCS bo9x
+    LDA pscr+1 : CMP #&C0 : BCS bo9x
+    INC pscr
+.bo9x
+    DEX : BEQ P%+5 : JMP bo1x
+    LDA pscr : BEQ bo10x
+    INC bust2 : LDY wanted : LDA bust2 : CMP dragt,Y : BCC bo11x
+    LDX #LO(m_dragged) : LDY #HI(m_dragged) : JMP busted2
+.bo10x
+    LDA #0 : STA bust2
+.bo11x
+    \ boxed in by a police car: stopped, one within 2 tiles, for six seconds
+    \ at one star down to one at five (three seconds on foot - the officers
+    \ are quicker)
+    LDA ps : JSR absa : LDY wanted : CMP bqspeed,Y : BCS bq8
+    LDX #NOBJ-1
+.bq1
+    LDA OTYPE,X : CMP #OB_COP : BNE bq2
+    LDA pxl : SEC : SBC OXL,X : STA dl : LDA pxh : SBC OXH,X : STA dh
+    JSR absd : LDA dh : CMP #2 : BCS bq2      \ (within 2 tiles)
+    LDA pyl : SEC : SBC OYL,X : STA dl : LDA pyh : SBC OYH,X : STA dh
+    JSR absd : LDA dh : CMP #2 : BCC bq3
+.bq2
+    DEX : BNE bq1
+.bq8
+    LDA #0 : STA bustt
+    RTS
+.bq3
+    INC bustt
+    LDA #75 : LDY mode : BEQ bq4
+    LDY wanted : LDA bqtime,Y
+.bq4
+    CMP bustt : BEQ bq5 : BCS bq9
+.bq5
+    JMP busted
+.bq9
+    RTS
+.dragt   EQUB 0, 50, 40, 30, 20, 12   \ frames an officer's at the door before you're dragged out
+.bqspeed EQUB 0, 12, 12, 12, 16, 24
+.bqtime  EQUB 0, 150, 125, 100, 50, 25 \ boxed in by a police car (a back-stop: at low
+                                     \  stars it's the officer at the door that gets you)
+
+.absd
+    LDA dh : BPL abd1
+    LDA dl : EOR #&FF : CLC : ADC #1 : STA dl
+    LDA dh : EOR #&FF : ADC #0 : STA dh
+.abd1
+    RTS
+
+.busted
+    LDX #LO(m_busted) : LDY #HI(m_busted)
+.busted2
+    JSR cbust : BCC bu0                      \ (bank C: a bent cop waiting for his money?)
+    RTS
+.bu0
+    STX pscr : STY pscr+1                    \ (cash and contraband dealt with there)
+    LDA #SFX_BUSTED : JSR sfx
+    LDA #0
+    STA wanted : STA bustt : STA bust2
+    LDA jstate : BEQ bu1
+    JSR endjob
+.bu1
+    JSR killmovers
+    LDX pscr : LDY pscr+1 : JSR setmsg
+    LDA #&FF : STA hudf
+    JMP respawn                              \ out of jail, on foot
+
+\ every police car and person gone
+.killmovers
+    LDX #NOBJ-1
+.km1
+    LDA OTYPE,X : CMP #OB_PED : BCC km2
+    LDA #OB_NONE : STA OTYPE,X
+.km2
+    DEX : BNE km1
+    LDA #&FF : STA hped
+    LDA #0 : STA hcrew
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ Cash machines: walk onto one.  D pays in all your cash, W takes out £100.
+\ ---------------------------------------------------------------------------
+.atm
+    LDA mode : BNE at9
+    LDY #NOVER-1
+.at1
+    LDA ptx : CMP overx,Y : BNE at2
+    LDA pty : CMP overy,Y : BNE at2
+    LDA overt,Y : CMP #T_ATM : BEQ at3
+.at2
+    DEY : BPL at1
+.at9
+    LDA #0 : STA atmkey
+    RTS
+.at3
+    \ D and W, once per press
+    LDA #129 : LDX #256-51 : LDY #&FF : JSR &FFF4 : STX pscr     \ D
+    LDA #129 : LDX #256-34 : LDY #&FF : JSR &FFF4 : STX pscr+1   \ W
+    LDA pscr : ORA pscr+1 : BNE at4
+    LDA #0 : STA atmkey
+    JMP atshow
+.at4
+    LDA atmkey : BNE atshow
+    INC atmkey
+    LDA pscr : BEQ at6
+    \ pay it all in
+    LDA bankl : CLC : ADC money : STA bankl
+    LDA bankl+1 : ADC money+1 : STA bankl+1
+    BCC at5
+    LDA #&FF : STA bankl : STA bankl+1
+.at5
+    LDA #0 : STA money : STA money+1
+    JMP at7
+.at6
+    \ take out £100
+    LDA bankl+1 : BNE at6a
+    LDA bankl : CMP #100 : BCC atshow
+.at6a
+    LDA bankl : SEC : SBC #100 : STA bankl
+    LDA bankl+1 : SBC #0 : STA bankl+1
+    LDA money : CLC : ADC #100 : STA money
+    LDA money+1 : ADC #0 : STA money+1
+.at7
+    LDA #SFX_BEEP : JSR sfx
+    LDA #HF_MONEY : ORA hudf : STA hudf
+.atshow
+    \ "BANK £nnnnn  D/W"
+    LDA msgt : CMP #4 : BCS at8                \ (another message showing)
+    LDX #19 : LDA #' '
+.as1
+    STA msgbuf,X : DEX : BPL as1
+    LDX #5
+.as2
+    LDA m_bank,X : STA msgbuf,X : DEX : BPL as2
+    LDA bankl : STA tmp : LDA bankl+1 : STA tmp2
+    LDX #6 : JSR numtobuf
+    LDX #4
+.as3
+    LDA m_dw,X : STA msgbuf+15,X : DEX : BPL as3
+    LDA #0 : STA msgbuf+20
+    LDX #LO(msgbuf) : LDY #HI(msgbuf) : JSR setmsg
+    LDA #3 : STA msgt                         \ (only while you stand there)
+.at8
+    RTS
+.m_bank EQUS "BANK `"
+.m_dw   EQUS "D/W  "
+
+\ ---------------------------------------------------------------------------
+\ People walking: one at a time (a heist crew)
+\ ---------------------------------------------------------------------------
+\ a person at x = ptxh:ptxl... no: at (A=x hi, X=x lo, Y=y hi; y lo &80)
+\ - put in pscr (xlo), pscr+1 (xhi), pscr+2 (ylo), pscr+3 (yhi)
+.newped
+    LDY #NOBJ-1
+.np1
+    LDA OTYPE,Y : ORA ODRAWN,Y : BEQ np2   \ (free, and its old picture gone)
+    DEY : BNE np1
+    LDA #&FF : STA hped
+    RTS
+.np2
+    STY hped
+    LDA #OB_PED : STA OTYPE,Y
+    LDA pscr : STA OXL,Y : LDA pscr+1 : STA OXH,Y
+    LDA pscr+2 : STA OYL,Y : LDA pscr+3 : STA OYH,Y
+    LDA #0 : STA ODRAWN,Y : STA OFRM,Y : STA OH,Y
+    RTS
+
+.killped
+    LDX hped : CPX #&FF : BEQ kp9
+    LDA #OB_NONE : STA OTYPE,X
+    LDA #&FF : STA hped
+.kp9
+    RTS
+
+\ move the person towards ptx/pty at pedspd.  Carry set: there.
+.pedstep
+    LDX hped
+    \ x
+    LDA ptxl : SEC : SBC OXL,X : STA dl
+    LDA ptxh : SBC OXH,X : STA dh
+    JSR stepaxis
+    LDA OXL,X : CLC : ADC dl : STA OXL,X
+    LDA OXH,X : ADC dh : STA OXH,X
+    LDA pscr : STA pscr+2                     \ x direction: 0, 1 (+), 2 (-)
+    \ y
+    LDA ptyl : SEC : SBC OYL,X : STA dl
+    LDA ptyh : SBC OYH,X : STA dh
+    JSR stepaxis
+    LDA OYL,X : CLC : ADC dl : STA OYL,X
+    LDA OYH,X : ADC dh : STA OYH,X
+    \ heading from the two directions; and the feet
+    LDA pscr : ASL A : ASL A : ORA pscr+2 : TAY
+    LDA pedhead,Y : CMP #&FF : BEQ ps9
+    STA OH,X
+    LDA vcount : AND #6 : BNE ps8
+    LDA OFRM,X : EOR #1 : STA OFRM,X
+.ps8
+    CLC : RTS
+.ps9
+    SEC : RTS                                 \ not moving: there
+\ index = ydir*4 + xdir (0 none, 1 plus, 2 minus)
+.pedhead
+    EQUB &FF, 0, 8, 0
+    EQUB 4, 2, 6, 0
+    EQUB 12, 14, 10, 0
+
+\ dl/dh = the gap: make it a step of at most pedspd; pscr = 0/1/2
+.stepaxis
+    LDA #0 : STA pscr
+    LDA dh : ORA dl : BEQ sa9x
+    LDA dh : BMI sa2x
+    LDA #1 : STA pscr
+    LDA dh : BNE sa1x
+    LDA dl : CMP pedspd : BCC sa9x
+.sa1x
+    LDA pedspd : STA dl : LDA #0 : STA dh
+.sa9x
+    RTS
+.sa2x
+    LDA #2 : STA pscr
+    LDA dh : CMP #&FF : BNE sa3x
+    LDA dl : CLC : ADC pedspd : BCS sa9x       \ (within a step)
+.sa3x
+    LDA #0 : SEC : SBC pedspd : STA dl : LDA #&FF : STA dh
+    RTS
+
+\ where the player's car is: into ptx/pty
+.tocar
+    LDA pxl : STA ptxl : LDA pxh : STA ptxh
+    LDA pyl : STA ptyl : LDA pyh : STA ptyh
+    RTS
+
+\ the door of place A: 1.5 tiles into the block from the place's square
+.todoor
+    TAY
+    LDA placex,Y : CLC : ADC #XMARGIN : STA ptxh : LDA #&80 : STA ptxl
+    LDA placey,Y : CLC : ADC #MARGIN : STA ptyh : LDA #&80 : STA ptyl
+    LDA placedir,Y : BNE td1
+    LDA #0 : STA ptxl : INC ptxh : INC ptxh : RTS
+.td1
+    CMP #1 : BNE td2
+    LDA #0 : STA ptyl : INC ptyh : INC ptyh : RTS
+.td2
+    CMP #2 : BNE td3                          \ (Sant Antoni: doors to the west and north too)
+    LDA #0 : STA ptxl : DEC ptxh : RTS
+.td3
+    LDA #0 : STA ptyl : DEC ptyh : RTS
+
+\ a person at the door (from todoor) or at the car (from tocar)
+.pedatpt
+    LDA ptxl : STA pscr : LDA ptxh : STA pscr+1
+    LDA ptyl : STA pscr+2 : LDA ptyh : STA pscr+3
+    JMP newped
+
+\ ---------------------------------------------------------------------------
+\ random numbers
+\ ---------------------------------------------------------------------------
+.rnd
+    LDA rndl : ASL A : ROL rndh : BCC rn1
+    EOR #&2D
+.rn1
+    STA rndl
+    EOR rndh
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ A heist.  jstate: 1 to the safe house; 5 the crew get in (one by one, the
+\ car stopped on the square); 4 to the bank; 6 they get out and go in; 7 you
+\ wait; 8 the alarm: they run out and pile in (three stars); 3 lose the
+\ police at the garage; 2 to the hideout.
+\ ---------------------------------------------------------------------------
+.heistjob
+    LDA jstate
+    CMP #1 : BNE hj2
+    JSR atplace : BCC hj9
+    LDA mode : BNE hj1a
+    LDA msgt : BNE hj9
+    LDX #LO(m_needcar) : LDY #HI(m_needcar) : JMP setmsg
+.hj1a
+    \ more than one of them won't fit on a motorbike
+    LDA pcol : CMP #BIKECOL : BNE hj1b
+    JSR kindy : LDA kcrew,Y : CMP #2 : BCC hj1b
+    LDA msgt : BNE hj9
+    LDX #LO(m_bigcar) : LDY #HI(m_bigcar) : JMP setmsg
+.hj1b
+    LDA ps : BNE hj9
+    LDA #5 : STA jstate : LDA #&FF : STA hped
+    LDX #LO(m_crewin) : LDY #HI(m_crewin) : JMP setmsg
+.hj9
+    RTS
+.hj2
+    CMP #5 : BNE hj4
+    \ the crew get in: the car must stay put
+    JSR atplace : BCC hjback
+    LDA mode : BEQ hjback
+    LDA ps : BNE hjback
+    LDA hped : CMP #&FF : BNE hj3
+    LDX job : LDA jobpick,X : JSR todoor : JSR pedatpt
+    LDA #20 : STA pedspd
+.hj3
+    JSR tocar : JSR pedstep : BCC hj9
+    JSR killped
+    JSR kindy : INC hcrew : LDA hcrew : CMP kcrew,Y : BCC hj9
+    \ all aboard: a jail break is on the run already; the rest go to the job
+    CPY #KIND_JAIL : BNE hj3j
+    LDA kstars,Y : JSR atleast
+    JMP hjlose
+.hj3j
+    LDX job : LDA jobmid,X : LDY #4 : JSR settarget
+    LDX #LO(m_tobank) : LDY #HI(m_tobank) : JMP setmsg
+.hjback
+    JSR killped
+    LDA #1 : STA jstate
+    RTS
+.hj4
+    CMP #4 : BNE hj6
+    JSR needcar : BCS hj9
+    JSR atplace : BCC hj9
+    LDA ps : BNE hj9
+    LDA #6 : STA jstate : LDA #&FF : STA hped
+    RTS
+.hj9c
+    RTS
+.hj6
+    CMP #6 : BNE hj7
+    JSR stayput : BCS hj9c
+    LDA hped : CMP #&FF : BNE hj6a
+    JSR tocar : JSR pedatpt
+    LDA #20 : STA pedspd
+.hj6a
+    LDX job : LDA jobmid,X : JSR todoor : JSR pedstep : BCC hj9c
+    JSR killped
+    DEC hcrew : BNE hj9c
+    LDA #7 : STA jstate
+    JSR kindy
+    JSR rnd : AND kwaitm,Y : CLC : ADC kwait,Y : STA hwait   \ (a bank: 8 to 13 seconds)
+    LDA #0 : ADC #0 : STA hwait+1
+    LDA #0 : STA saferes
+    LDA ksafe,Y : BEQ hj6s
+    LDA #1 : STA safereq                      \ a safe to crack while they're in there
+    RTS
+.hj6s
+    LDX #LO(m_wait) : LDY #HI(m_wait) : JMP setmsg
+.hj7
+    CMP #7 : BEQ P%+5 : JMP hj8
+    JSR stayput : BCS hj9c
+    \ the safe: fumbled - the alarm right now; cracked - out in two seconds
+    LDA saferes : CMP #2 : BNE hj7s
+    LDA #1 : STA hwait : LDA #0 : STA hwait+1
+    LDA #3 : STA saferes
+    JMP hj7a
+.hj7s
+    CMP #1 : BNE hj7a
+    LDA #4 : STA saferes
+    LDA hwait+1 : BNE hj7u
+    LDA hwait : CMP #50 : BCC hj7a
+.hj7u
+    LDA #50 : STA hwait : LDA #0 : STA hwait+1
+    LDA hwait : BNE hj7a
+    DEC hwait+1
+.hj7a
+    DEC hwait : LDA hwait : ORA hwait+1 : BEQ P%+5 : JMP hj9c
+    LDA #8 : STA jstate : LDA #&FF : STA hped
+    \ the alarm (a deal only goes wrong half the time)
+    JSR kindy
+    LDA kchance,Y : BEQ hj7b
+    JSR rnd : AND #1 : BNE hj7b
+    LDX #LO(m_quiet) : LDY #HI(m_quiet) : JMP setmsg
+.hj7b
+    JSR kindy : LDA kstars,Y
+    LDX saferes : CPX #4 : BNE hj7d
+    SEC : SBC #2 : BEQ P%+4 : BCS hj7d       \ (the safe cracked clean: two fewer)
+    LDA #1
+.hj7d
+    JSR atleast
+    LDA kchance,Y : BEQ hj7c
+    LDX #LO(m_setup) : LDY #HI(m_setup) : JMP setmsg
+.hj7c
+    LDX #LO(m_alarm) : LDY #HI(m_alarm) : JMP setmsg
+.hj8
+    CMP #8 : BNE hj3s
+    JSR stayput : BCS hj9b
+    LDA hped : CMP #&FF : BNE hj8a
+    LDX job : LDA jobmid,X : JSR todoor : JSR pedatpt
+    LDA #40 : STA pedspd                      \ running
+.hj8a
+    JSR tocar : JSR pedstep : BCC hj9b
+    JSR killped
+    JSR kindy : INC hcrew : LDA hcrew : CMP kcrew,Y : BCC hj9b
+    \ all in.  No alarm: straight to the hideout
+    LDA wanted : BNE hjlose
+    LDX job : LDA jobdrop,X : LDY #2 : JSR settarget
+    LDX #LO(m_hide) : LDY #HI(m_hide) : JMP setmsg
+.hjlose
+    \ lose the police: a respray at the garage (or a lock-up)
+    LDX job : LDA jobgar,X : CLC : ADC #NPHONES : TAY
+    LDA #3 : STA tmp3
+    LDA overx,Y : PHA : LDA overy,Y : TAY : PLA
+    JSR settxy
+    LDX #LO(m_lose) : LDY #HI(m_lose) : JMP setmsg
+.hj9b
+    RTS
+.hj3s
+    CMP #3 : BNE hj2s
+    JMP needcar                               \ (the garage does the rest)
+.hj2s
+    \ 2: to the hideout
+    JSR needcar : BCS hj9b
+    JSR atplace : BCC hj9b
+    LDA ps : BNE hj9b
+    LDA #0 : STA hcrew
+    JMP jb8                                   \ paid
+
+\ Y = this crew job's kind (keeps A)
+.kindy
+    PHA : LDX job : LDY jobkind,X : PLA
+    RTS
+\ at least A stars
+.atleast
+    CMP wanted : BCC al9 : BEQ al9
+    STA wanted
+.al9
+    RTS
+\ the kinds: bank, smash and grab, jail break, the deal, casino, payroll
+KIND_JAIL = 2
+.kcrew   EQUB 3, 2, 1, 2, 3, 3
+.kwait   EQUB 200, 60, 0, 100, 150, 250
+.kwaitm  EQUB 127, 63, 0, 63, 63, 3
+.kstars  EQUB 3, 2, 3, 2, 3, 4
+.kchance EQUB 0, 0, 0, 1, 0, 0
+.ksafe   EQUB 1, 0, 0, 0, 1, 1                \ a safe to crack: the bank, casino, payroll
+
+\ on the job's square?  carry set = yes
+.atplace
+    LDA ptx : CMP jx : BNE ap9
+    LDA pty : CMP jy : BNE ap9
+    SEC : RTS
+.ap9
+    CLC : RTS
+
+\ the crew need the car: on foot (or wrecked) and the job is off.  C set: off
+.needcar
+    LDA mode : BNE nc9x
+    LDX #LO(m_ditch) : LDY #HI(m_ditch)
+.heistfail
+    JSR setmsg
+    LDA #10 : JSR losecred
+    JSR endjob
+    SEC : RTS
+.nc9x
+    CLC : RTS
+
+\ waiting for the crew: stay on the square.  C set: you left them
+.stayput
+    LDA mode : BEQ sp9x
+    JSR atplace : BCS nc9x
+.sp9x
+    LDX #LO(m_left) : LDY #HI(m_left) : JMP heistfail
+
+.m_heist   EQUS "HEIST: GET THE CREW ", 0
+.m_crewin  EQUS "THE CREW ARE COMING ", 0
+.m_tobank  EQUS "ALL IN: TO THE BANK!", 0
+.m_wait    EQUS "WAIT FOR THE CREW...", 0
+.m_alarm   EQUS "THE ALARM'S GONE OFF", 0
+.m_quiet   EQUS "ALL QUIET. HIDEOUT! ", 0
+.m_setup   EQUS "IT'S A SET-UP! RUN! ", 0
+.m_lose    EQUS "LOSE THE COPS: SPRAY", 0
+.m_hide    EQUS "TO THE HIDEOUT!     ", 0
+.m_ditch   EQUS "YOU DITCHED THE CREW", 0
+.m_left    EQUS "YOU LEFT THE CREW!  ", 0
+.m_needrk  EQUS "NEED RANK: "
+
+.m_dragged EQUS "DRAGGED OUT: BUSTED!", 0
+.m_busted EQUS "BUSTED! CASH TAKEN  ", 0

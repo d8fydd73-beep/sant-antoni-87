@@ -1,0 +1,1134 @@
+\ ===========================================================================
+\ VICE87 - the game: jobs from phone boxes, cash and cred, ranks from ROOKIE
+\ to BOSS, car damage and wrecks, garages (repair + respray), hearts and
+\ lives, and the status panel.
+\ ===========================================================================
+
+\ ---- new game ----
+.newgame
+    LDA #0
+    STA money : STA money+1 : STA cred : STA cred+1 : STA rank
+    STA jstate : STA msgt : STA garlock : STA pdmg : STA wanted
+    STA regen : STA regsec
+    LDX #NPHONES-1
+.ng1
+    STA phonejob,X : DEX : BPL ng1
+    STA bankl : STA bankl+1 : STA bustt : STA spawnt
+    JSR hush
+    LDA #NOBJ : STA lpstart
+    LDA #&FF : STA copbump
+    LDA #0
+    STA selfobj : STA bumpt : STA wantedt : STA wantedt+1 : STA atmkey : STA hcrew : STA spside  \ (RAM is random at power-on)
+    LDA #MAXHEALTH : STA health
+    LDA #3 : STA lives
+    LDA #&FF : STA hped : STA bumpobj : STA lwanted
+    LDA #&5A : STA rndl : STA rndh
+    LDA #0 : STA pjob : STA towk : STA haulk : STA jbroke : STA paused : STA pkey : STA tkey : STA towin : STA towt
+    LDA #&FF : STA towobj : STA fareobj : STA angry : STA pickreq : STA lpobj
+    LDA #0 : STA sprk : STA sprk+1 : STA sprk+2 : STA sprk+3 : STA taxin : STA taxt : STA ambin : STA ambt : STA pats
+    LDA #&FF : STA ambobj
+    JSR killmovers                           \ (no police or crew left over)
+    LDA #&FF : STA hudf : STA larrow : STA ldmg : STA lmode : STA jcar
+    JMP cnew                                 \ (bank C: the bag in f1, the opening)
+
+\ ---- once a frame, after the player has moved ----
+.game
+    JSR pausek
+    LDA paused : BEQ gmp0
+    LDA #60 : STA msgt                        \ (paused: the message stays, the panel's kept up)
+    JMP hud
+.gmp0
+    \ the player's map tile
+    LDA pxh : SEC : SBC #XMARGIN : STA ptx
+    LDA pyh : SEC : SBC #MARGIN : STA pty
+    JSR jobs
+    JSR garages
+    JSR atm
+    JSR police
+    JSR traffic
+    \ bank C only when there's something for it to do (each call costs ~200 cycles)
+    LDA towin : BNE gmt1
+    LDA towobj : BPL gmt1                         \ (&FF: nothing hooked)
+    LDA mode : BEQ gmt2
+    LDA pcol : CMP #TOWCOL : BEQ gmt1
+    CMP #LORRYCOL : BNE gmt2                      \ (the lorry: tow87 too)
+.gmt1
+    JSR tow
+.gmt2
+    LDA taxin : BNE gmx1
+    LDA jstate : BEQ gmx0
+    LDA job : CMP #TAXIJOB : BEQ gmx1
+.gmx0
+    LDA mode : BEQ gmx2
+    LDA pcol : CMP #TAXICOL : BNE gmx2
+.gmx1
+    JSR taxi
+.gmx2
+    LDA ambin : BNE gma1
+    LDA jstate : BEQ gma0
+    LDA job : CMP #AMBJOB : BEQ gma1
+.gma0
+    LDA mode : BEQ gma2
+    LDA pcol : CMP #AMBCOL : BNE gma2
+.gma1
+    JSR amb
+.gma2
+    LDA safereq : BNE gml0
+    LDA pickreq : AND lpobj : CMP #&FF : BEQ gml1  \ (both &FF: no lock being picked)
+.gml0
+    JSR lockpick
+.gml1
+    LDA mode : CMP cmode : BNE gmc1
+    INC cfdiv : LDA cfdiv : CMP #25 : BCC gmc2
+.gmc1
+    JSR cframe
+.gmc2
+    LDA wanted : CMP lwanted : BEQ gm1
+    STA lwanted
+    LDA #HF_RANK : ORA hudf : STA hudf        \ (the stars show where the rank is)
+.gm1
+    JSR wreckq
+    JSR healthtick
+    JSR sound
+    JSR cfast                                \ (Sant Antoni, bank C: M for the map, the distance)
+    JMP hud
+
+\ ===========================================================================
+\ Jobs
+\ ===========================================================================
+.jobs
+    \ standing on a phone box?  (a job is taken on stepping onto one)
+    LDY #NPHONES-1
+.jb1
+    LDA ptx : CMP overx,Y : BNE jb2
+    LDA pty : CMP overy,Y : BEQ jb3
+.jb2
+    DEY : BPL jb1
+    LDA #0 : STA phlock
+.jb2a
+    LDA jstate : BNE P%+5 : JMP jb9
+    JMP jb5
+.jb3
+    LDA phlock : BNE jb2a
+    LDA jstate : BNE jb2a
+    LDA mode : BEQ P%+5 : JMP jb9                   \ (answer it on foot)
+    INC phlock
+    LDA story : CMP #2 : BCS jb3s            \ (the opening: nobody rings you yet)
+    LDA #SFX_NO : JSR sfx
+    LDX #LO(m_nobody) : LDY #HI(m_nobody) : JMP setmsg
+.jb3s
+    LDA phonejob,Y : CMP #JOBSPERPHONE : BCC jb4
+    LDA #SFX_NO : JSR sfx
+    LDX #LO(m_nowork) : LDY #HI(m_nowork) : JMP setmsg
+.jb4
+    \ job = phone*5 + next
+    STA tmp : TYA : ASL A : ASL A : STA tmp2 : TYA : CLC : ADC tmp2 : CLC : ADC tmp : STA job
+    TAX
+    LDA rank : CMP jobrank,X : BCS jb4r
+    JMP needrank
+.jb4r
+    LDA #SFX_BEEP : JSR sfx
+    LDY jailnx : BEQ jb4k                    \ (Sant Antoni: the crew you left are in the cells)
+    DEY : STY job : LDY #0 : STY jailnx
+.jb4k
+    LDX job
+    LDA jobtime,X : STA jtime
+    LDA #0 : STA jsub
+    LDA #HF_LINE : ORA hudf : STA hudf
+    JSR carjobq : BNE jb4a
+    JSR spawncar                           \ the car waits at the pick-up place
+.jb4a
+    LDX job : LDA jobpick,X
+    LDY #1 : JSR settarget                 \ go and pick up first
+    LDA #0 : STA hcrew
+    LDX job : LDA jobtype,X : CMP #JOB_HEIST : BNE jb4m
+    LDA jobkind,X : ASL A : TAX                \ (a crew job: which kind)
+    LDA m_kinds,X : LDY m_kinds+1,X : TAX : JMP setmsg
+.jb4m
+    ASL A : TAX
+    LDA m_jobs,X : LDY m_jobs+1,X : TAX : JMP setmsg
+.jb9
+    RTS
+
+.jb5
+    LDX job : LDA jobtype,X : CMP #JOB_HEIST : BNE jb5c
+    JMP heistjob                             \ (no clock: it takes as long as it takes)
+.jb5c
+    \ on a job: the clock
+    INC jsub : LDA jsub : CMP #25 : BCC jb6
+    LDA #0 : STA jsub
+    LDA #HF_TIME : ORA hudf : STA hudf
+    DEC jtime : BNE jb6
+    \ out of time
+    LDA #5 : JSR losecred
+    JSR endjob
+    LDX #LO(m_late) : LDY #HI(m_late) : JMP setmsg
+.jb6
+    JSR carjobq : BNE jb6a
+    JMP carjob
+.jb6a
+    CMP #JOB_TOW : BNE jb6t
+    JMP towjob
+.jb6t
+    CMP #JOB_FARE : BNE jb6v
+    JMP farejob
+.jb6v
+    CMP #JOB_AMB : BNE jb6u
+    JMP ambjob
+.jb9b
+    RTS
+.jb6u
+    \ there yet?  (test 32: the square or one next to it - a parked car can
+    \ be sitting on the spot)
+    LDA ptx : SEC : SBC jx : CLC : ADC #1 : CMP #3 : BCS jb9b
+    LDA pty : SEC : SBC jy : CLC : ADC #1 : CMP #3 : BCS jb9b
+    LDX job : LDA jobtype,X : CMP #JOB_PACKAGE : BEQ jb7
+    LDA mode : BEQ jb6n                  \ the crew need a car
+    \ (test 32) ... and they stay in theirs: another car won't do
+    LDA jstate : CMP #2 : BNE jb7
+    LDA pjob : BNE jb7
+    LDA msgt : BNE jb9b
+    LDX #LO(m_notjob) : LDY #HI(m_notjob) : JMP setmsg
+.jb6n
+    LDA msgt : BNE jb9b
+    LDX #LO(m_needcar) : LDY #HI(m_needcar) : JMP setmsg
+.jb7
+    LDA jstate : CMP #2 : BEQ jb8
+    LDX job : LDA jobtype,X : CMP #JOB_TAXI : BNE jb7p
+    JSR crewpick : BCC jb7c                  \ (the crew come out and get in)
+    RTS
+.jb7c
+    LDA #1 : STA pjob                        \ (test 32: the crew's in this car)
+    LDA wanted : BNE jb7p                    \ seen: one star (easy to lose)
+    LDA #1 : STA wanted
+    LDA #0 : STA wantedt : STA wantedt+1
+.jb7p
+    LDA #SFX_BEEP : JSR sfx
+    \ picked up: now the drop-off
+    LDX job : LDA jobdrop,X : LDY #2 : JSR settarget
+    LDX #LO(m_gotgear) : LDY #HI(m_gotgear)
+    LDA job : TAY : LDA jobtype,Y : CMP #JOB_PACKAGE : BEQ jb7a
+    LDX #LO(m_gotcrew) : LDY #HI(m_gotcrew)
+.jb7a
+    JMP setmsg
+.jb8
+    LDA #SFX_JOB : JSR sfx
+    \ delivered: paid, and cred
+    LDX job
+    LDA money : CLC : ADC jobrewl,X : STA money
+    LDA money+1 : ADC jobrewh,X : STA money+1
+    BCC jb8a
+    LDA #&FF : STA money : STA money+1
+.jb8a
+    LDA #HF_MONEY : ORA hudf : STA hudf
+    LDA jobcred,X : CLC : ADC cred : STA cred
+    LDA cred+1 : ADC #0 : STA cred+1
+    \ that phone's next job
+    LDA job : CMP #TOWJOB0 : BCS jb8t        \ (a tow job: from the radio)
+    LDX #0
+.jb8b
+    CMP #JOBSPERPHONE : BCC jb8c
+    SBC #JOBSPERPHONE : INX : JMP jb8b
+.jb8c
+    INC phonejob,X
+.jb8t
+    LDA #0 : STA toff : STA tfares            \ (a job done: the cabbie's back on duty)
+    JSR endjob
+    \ "JOB DONE! +nnn"
+    LDX job : LDA jobrewl,X : STA tmp : LDA jobrewh,X : STA tmp2
+    LDX #LO(m_done) : LDY #HI(m_done) : JSR costmsg
+    JMP checkrank                          \ a promotion message wins
+
+\ go to place A; Y = the new job state
+.needrank
+    LDA #SFX_NO : JSR sfx
+    \ "NEED RANK: <name>"
+    LDA jobrank,X : ASL A : ASL A : ASL A : SEC : SBC jobrank,X : TAY
+    LDX #0
+.nr1
+    LDA m_needrk,X : STA msgbuf,X : INX : CPX #11 : BNE nr1
+.nr2
+    LDA rankname,Y : STA msgbuf,X : INY : INX : CPX #18 : BNE nr2
+    LDA #' ' : STA msgbuf+18 : STA msgbuf+19
+    LDA #0 : STA msgbuf+20
+    LDX #LO(msgbuf) : LDY #HI(msgbuf) : JMP setmsg
+
+.settarget
+    STY tmp3
+    TAX
+    LDA placey,X : TAY : LDA placex,X
+\ go to map tile A, Y; tmp3 = the new job state
+.settxy
+    PHA : TYA : PHA
+    LDA jx : STA tmp : LDA jy : STA tmp2     \ the old place
+    PLA : STA jy : PLA : STA jx
+    LDA tmp3 : STA jstate
+    LDA #HF_LINE : ORA hudf : STA hudf
+    LDA tmp : LDY tmp2 : JSR refreshtile    \ old one back to normal
+    LDA jx : LDY jy : JMP refreshtile       \ new one marked
+
+.endjob
+    JSR farekill
+    JSR killped                              \ (a crew member walking about)
+    LDA #0 : STA jstate : STA pjob : STA hcrew : STA jbroke
+    LDA #&FF : STA jcar                      \ (a job car left behind is just a car)
+    LDA #HF_LINE : ORA hudf : STA hudf
+    LDA jx : LDY jy : JMP refreshtile
+
+\ ---- cred and rank ----
+.addcred                                     \ cred += A
+    CLC : ADC cred : STA cred
+    LDA cred+1 : ADC #0 : STA cred+1
+    JMP checkrank
+.losecred                                    \ cred -= A
+    STA tmp
+    LDA cred : SEC : SBC tmp : STA cred
+    LDA cred+1 : SBC #0 : STA cred+1
+.checkrank
+    LDX #NRANKS-1
+.cr1
+    LDA cred+1 : BMI cr3                     \ below zero: rookie
+    LDA cred : CMP rankcredl,X
+    LDA cred+1 : SBC rankcredh,X
+    BCS cr4
+.cr3
+    DEX : BNE cr1
+.cr4
+    CPX rank : BEQ cr9
+    STX tmp
+    LDA #HF_RANK : ORA hudf : STA hudf
+    LDA rank : CMP tmp : BCS cr8             \ demoted: just show it
+    LDA tmp : STA rank
+    LDA #SFX_PROMO : JSR sfx
+    LDA rank : CMP #NRANKS-1 : BNE cr5
+    LDX #LO(m_boss) : LDY #HI(m_boss) : JMP setmsg
+.cr5
+    \ "PROMOTED: <RANK>"
+    LDX #0
+.cr6
+    LDA m_promo,X : STA msgbuf,X : INX : CPX #10 : BNE cr6
+    LDA rank : ASL A : ASL A : ASL A : SEC : SBC rank : TAY   \ rank * 7
+    LDX #10
+.cr7
+    LDA rankname,Y : STA msgbuf,X : INY : INX : CPX #17 : BNE cr7
+    LDA #' ' : STA msgbuf+17 : STA msgbuf+18 : STA msgbuf+19
+    LDA #0 : STA msgbuf+20
+    LDX #LO(msgbuf) : LDY #HI(msgbuf) : JMP setmsg
+.cr8
+    LDA tmp : STA rank
+.cr9
+    RTS
+
+\ ===========================================================================
+\ Garages: stop in one for a repair and respray
+\ ===========================================================================
+.garages
+    LDY #NOVER-1
+.ga1
+    LDA ptx : CMP overx,Y : BNE ga2
+    LDA pty : CMP overy,Y : BNE ga2
+    LDA overt,Y : CMP #T_GARAGE : BEQ ga3
+    CMP #T_LOCKDOOR : BNE ga1b
+    JMP lockup
+.ga1b
+    CMP #T_CRUSHER : BNE ga2
+    JMP crusher
+.ga2
+    DEY : CPY #NPHONES : BCS ga1
+    LDA #0 : STA garlock
+.ga8
+    RTS
+.ga3
+    LDA mode : BEQ ga8
+    LDA ps : CLC : ADC #8 : CMP #17 : BCS ga8   \ |speed| < 8
+    LDA garlock : BNE ga8
+    INC garlock
+    \ five stars: no garage will touch the car
+    LDA wanted : CMP #5 : BCC ga3w
+    LDA #SFX_NO : JSR sfx
+    LDX #LO(m_toohot) : LDY #HI(m_toohot) : JMP setmsg
+.ga3w
+    LDA jstate : CMP #3 : BEQ P%+5 : JMP ga3b
+    LDX job : LDA jobtype,X : CMP #JOB_HEIST : BNE ga3h
+    \ the getaway car resprayed: the police lose you; off to the hideout
+    LDA #125 : STA bumpt                       \ (5 seconds before bumping one counts)
+    LDA #0 : STA wanted : STA pdmg
+    JSR newcol
+    LDX job : LDA jobdrop,X : LDY #2 : JSR settarget
+    LDX #LO(m_hide) : LDY #HI(m_hide) : JMP setmsg
+.ga3h
+    LDA pjob : BEQ ga3b
+    LDA #1 : STA jspray
+    LDA #125 : STA bumpt
+    LDA #0 : STA pdmg : STA wanted              \ (a new colour: the police lose you)
+    JSR newcol
+    LDX job : LDA jobdrop,X : LDY #2 : JSR settarget
+    JSR jbtime
+    LDX #LO(m_sprayed) : LDY #HI(m_sprayed) : JMP setmsg
+\ time enough to get to the target (jx, jy) carefully: 20 seconds + 1 for
+\ every 2 squares (test 25: on the way to a garage too)
+.jbtime
+    LDA jx : SEC : SBC ptx : JSR absa : STA tmp
+    LDA jy : SEC : SBC pty : JSR absa : CLC : ADC tmp
+    LSR A : CLC : ADC #20 : CMP #100 : BCC P%+4 : LDA #99
+    CMP jtime : BCC rsp9
+    STA jtime : LDA #0 : STA jsub
+    LDA #HF_TIME : ORA hudf : STA hudf
+.rsp9
+    RTS
+.ga3b
+    \ £100 a star (£100 for no stars: a repair and a new colour)
+    LDX wanted : LDA spraycl,X : STA tmp : LDA spraych,X : STA tmp2
+    LDA money : CMP tmp : LDA money+1 : SBC tmp2 : BCS ga4
+    LDA #SFX_NO : JSR sfx
+    LDX #LO(m_broke) : LDY #HI(m_broke) : JMP costmsg
+.ga4
+    LDA money : SEC : SBC tmp : STA money
+    LDA money+1 : SBC tmp2 : STA money+1
+    LDA #0 : STA pdmg : STA wanted
+    LDA #125 : STA bumpt
+    JSR newcol
+    LDA #HF_MONEY : ORA hudf : STA hudf
+    LDX #LO(m_spray) : LDY #HI(m_spray)
+\ message (X, Y; ends at a 0) with the cost in tmp/tmp2 straight after it
+.costmsg
+    STX src : STY src+1
+    LDY #19 : LDA #' '
+.cm1
+    STA msgbuf,Y : DEY : BPL cm1
+    LDY #0
+.cm2
+    LDA (src),Y : BEQ cm3
+    STA msgbuf,Y : INY : BNE cm2
+.cm3
+    TYA : TAX : JSR numtobuf
+    LDA #0 : STA msgbuf+20
+    LDX #LO(msgbuf) : LDY #HI(msgbuf) : JMP setmsg
+.spraycl EQUB LO(100), LO(100), LO(200), LO(300), LO(400), 0
+.spraych EQUB HI(100), HI(100), HI(200), HI(300), HI(400), 0
+.ga9
+    RTS
+
+.newcol                                      \ a new colour for the player's car
+    LDX pcol : CPX #TOWCOL : BCS ncl9        \ (the tow truck and the taxi stay as they are)
+    INX : CPX #NCIVCOL : BCC ncl1
+    LDX #0
+.ncl1
+    STX pcol
+.ncl9
+    RTS
+
+\ ===========================================================================
+\ Damage
+\ ===========================================================================
+.absa
+    CMP #&80 : BCC ab9
+    EOR #&FF : CLC : ADC #1
+.ab9
+    RTS
+
+\ wrecked?
+.wreckq
+    LDA mode : BEQ wq8
+    LDA pcol : CMP #BIKECOL : BNE wqc
+    LDA lasthit : CMP #BIKEHIT : BCS wq0      \ (thrown off a motorbike at speed)
+.wqc
+    LDA pdmg : CMP #WRECKDMG : BCS wq0
+.wq8
+    LDA #0 : STA lasthit                     \ (only a crash this frame counts)
+    RTS
+.wq0
+    \ the car is a write-off: it stays where it is, burnt out; you get out
+    LDA #NFX_BOOM : JSR nfx
+    LDA pcol : CMP #BIKECOL : BEQ wq1         \ (a motorbike: nothing left of it)
+    JSR freeslot : BCS wq1
+    LDA #OB_WRECK : STA OTYPE,Y
+    LDA pxl : STA OXL,Y : LDA pxh : STA OXH,Y
+    LDA pyl : STA OYL,Y : LDA pyh : STA OYH,Y
+    LDA ph : STA OH,Y
+    LDA #0 : STA ODRAWN,Y : STA OSPD,Y : STA ONEED,Y : STA OFRM,Y
+.wq1
+    LDA lasthit : PHA
+    JSR eject
+    LDA #10 : JSR losecred
+    \ smashed into something flat out: WASTED (a life gone; the hospital)
+    PLA : LDY pcol : CPY #BIKECOL : BNE wq1c
+    CMP #BIKEHIT : BCS wq1d : BCC wq2
+.wq1c
+    CMP #80 : BCC wq2
+.wq1d
+    LDA #0 : STA lasthit
+    JMP wasted
+.wq2
+    LDX #LO(m_wreck) : LDY #HI(m_wreck) : JSR setmsg
+    JMP hurt
+
+\ out of the car at the side (or just where we are); the car doesn't stay
+.eject
+    LDA ph : CLC : ADC #4 : AND #15 : JSR trydoor
+    BCC ej1
+    LDA ph : CLC : ADC #12 : AND #15 : JSR trydoor
+    BCC ej1
+    LDA pxl : STA nxl : LDA pxh : STA nxh : LDA pyl : STA nyl : LDA pyh : STA nyh
+.ej1
+    LDA nxl : STA pxl : LDA nxh : STA pxh
+    LDA nyl : STA pyl : LDA nyh : STA pyh
+    LDA #0 : STA mode : STA ps : STA pfrm : STA pdmg : STA pjob
+    RTS
+
+\ ===========================================================================
+\ Car jobs: a real car waits at the pick-up place.  Get in, drive it to the
+\ drop-off and stop on the square.
+\ ===========================================================================
+\ is the job one with a car to steal?  Z set = yes
+.carjobq
+    LDX job : LDA jobtype,X : BEQ cq9      \ (JOB_CAR = 0)
+    CMP #JOB_HOT
+.cq9
+    RTS
+
+.spawncar
+    LDY #NOBJ-1
+.spc1
+    LDA OTYPE,Y : ORA ODRAWN,Y : BEQ spc2   \ (free, and its old picture gone)
+    DEY : BNE spc1
+    RTS                                      \ (no room: can't happen with 14 slots)
+.spc2
+    STY jcar
+    LDA #0 : STA OHOME,Y : STA OABT,Y
+    \ a car to steal: locked
+    LDX job : LDA jobtype,X : CMP #JOB_CAR : BEQ spcl : CMP #JOB_HOT : BEQ spcl
+    LDA #0 : BEQ spcm
+.spcl
+    LDA #1
+.spcm
+    STA OLOCK,Y
+    LDX job : LDA jobpick,X : TAX
+    LDA placex,X : CLC : ADC #XMARGIN : STA OXH,Y
+    LDA placey,X : CLC : ADC #MARGIN : STA OYH,Y
+    LDA #&80 : STA OXL,Y : STA OYL,Y
+    LDA #12 : STA OH,Y                       \ facing up the road
+    LDA #2 : STA OCOL,Y
+    LDA #OB_CAR : STA OTYPE,Y
+    LDA #0 : STA ODMG,Y : STA ODRAWN,Y : STA pjob : STA jspray : STA jstole
+    LDA #1 : STA ONEED,Y
+    RTS
+
+.carjob
+    LDA pjob : BNE cj3
+    \ not in the job car: is it still about?
+    LDX jcar : LDA OTYPE,X : CMP #OB_CAR : BEQ cj1
+    CMP #OB_TOWED : BEQ cj1
+    LDA #5 : JSR losecred
+    JSR endjob
+    LDX #LO(m_lost) : LDY #HI(m_lost) : JMP setmsg
+.cj1
+    LDA jstate : CMP #1 : BNE cj1a
+    RTS                                      \ (still to fetch it)
+.cj1a
+    \ got out on the way: back to the car, wherever it was left
+    LDA #1 : STA tmp3
+    LDA OYH,X : SEC : SBC #MARGIN : TAY
+    LDA OXH,X : SEC : SBC #XMARGIN
+    JSR settxy
+    LDX #LO(m_backin) : LDY #HI(m_backin) : JMP setmsg
+.cj3
+    LDA jstate : CMP #1 : BNE cj4
+    \ just stolen it: the police want you (one star, two for a hot car)
+    LDA jstole : BNE cj3x
+    INC jstole
+    LDX job : LDA jobtype,X : CMP #JOB_HOT : BNE cj3w
+    JSR morewanted
+.cj3w
+    JSR morewanted
+.cj3x
+    \ in it: a hot car goes to the garage first
+    LDX job : LDA jobtype,X : CMP #JOB_HOT : BNE cj3a
+    LDA jspray : BNE cj3a
+    LDA jobgar,X : CLC : ADC #NPHONES : TAY
+    LDA #3 : STA tmp3
+    LDA overx,Y : PHA : LDA overy,Y : TAY : PLA
+    JSR settxy
+    LDX #LO(m_tospray) : LDY #HI(m_tospray) : JMP setmsg
+.cj3a
+    LDX job : LDA jobdrop,X : LDY #2 : JSR settarget
+    LDX #LO(m_park) : LDY #HI(m_park) : JMP setmsg
+.cj4
+    CMP #2 : BNE cj9                         \ (3: on the way to the garage)
+    LDA jspray : BEQ cj5 : LDA wanted : BEQ cj5
+    LDA #0 : STA jspray                      \ (spotted again after the respray: another one)
+    LDA #SFX_NO : JSR sfx : JMP cj3x
+.cj5
+    \ stopped on the square?
+    LDA ptx : CMP jx : BNE cj9
+    LDA pty : CMP jy : BNE cj9
+    LDA ps : BNE cj9
+    \ it has to be perfect: any damage, and it's off to the garage first
+    LDA pdmg : BEQ cj6
+    LDA #SFX_NO : JSR sfx
+    JSR neargar
+    LDA #3 : STA tmp3
+    LDA overx,Y : PHA : LDA overy,Y : TAY : PLA
+    JSR settxy : JSR jbtime                  \ (and the time to get there)
+    LDX #LO(m_fixit) : LDY #HI(m_fixit) : JMP setmsg
+.cj6
+    JSR eject                                \ out you get; the car is taken away
+    JMP jb8
+.cj9
+    RTS
+
+\ ===========================================================================
+\ Health: a heart back every 15 seconds; none left is WASTED
+\ ===========================================================================
+\ ---------------------------------------------------------------------------
+\ A lock-up: drive in and stop, with no police in sight, and they lose you
+\ (no respray: the car stays the same colour)
+\ ---------------------------------------------------------------------------
+.lockup
+    LDA mode : BEQ lk9
+    LDA ps : CLC : ADC #8 : CMP #17 : BCS lk9    \ |speed| < 8
+    LDA garlock : BNE lk9
+    INC garlock
+    LDA wanted : BEQ lk9
+    LDA copseen : BEQ lk1
+    LDA #SFX_NO : JSR sfx
+    LDX #LO(m_seen) : LDY #HI(m_seen) : JMP setmsg
+.lk1
+    LDA #0 : STA wanted
+    LDA #125 : STA bumpt
+    LDA #SFX_BEEP : JSR sfx
+    \ a crew job, losing the police: now to the hideout
+.lkhide                                      \ (bank D: lain low at Pepe's - test 27)
+    LDA jstate : CMP #3 : BNE lk2
+    LDX job : LDA jobtype,X : CMP #JOB_HEIST : BNE lk2
+    LDA jobdrop,X : LDY #2 : JSR settarget
+    LDX #LO(m_hide) : LDY #HI(m_hide) : JMP setmsg
+.lk2
+    LDX #LO(m_lowlie) : LDY #HI(m_lowlie) : JMP setmsg
+.lk9
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ The crusher: stop on it in any car but the job's, and it's scrap: cash,
+\ less for a battered one
+\ ---------------------------------------------------------------------------
+.crusher
+    LDA mode : BEQ cr9x
+    LDA ps : CLC : ADC #8 : CMP #17 : BCS cr9x
+    LDA garlock : BNE cr9x
+    INC garlock
+    LDA towobj : BMI cu0
+    JSR towcrush : BCS cr9x                  \ (the tow truck: what's on the hook)
+    JMP cu2
+.cu0
+    LDA pcol : CMP #TOWCOL : BEQ cr9x        \ (not the truck itself)
+    LDA pjob : BEQ cu1
+    LDA #SFX_NO : JSR sfx
+    LDX #LO(m_notjob) : LDY #HI(m_notjob) : JMP setmsg
+.cu1
+    \ £100 less £2 a point of damage
+    LDA pdmg : ASL A : STA tmp
+    LDA #100 : SEC : SBC tmp : PHA
+    JSR eject                                \ (and the car's gone)
+    LDA #0 : STA pdmg
+    PLA
+.cu2
+    STA tmp
+    LDA #0 : STA tmp2
+    LDA money : CLC : ADC tmp : STA money
+    LDA money+1 : ADC #0 : STA money+1
+    LDA #HF_MONEY : ORA hudf : STA hudf
+    LDA #NFX_BOOM : JSR nfx
+    LDX #LO(m_crushed) : LDY #HI(m_crushed) : JMP costmsg
+.cr9x
+    RTS
+
+\ the garage nearest you: Y = its place in the map squares
+.neargar
+    LDA #&FF : STA tmp4
+    LDX #NPHONES
+.ngr1
+    LDA overx,X : SEC : SBC ptx : JSR absa : STA tmp
+    LDA overy,X : SEC : SBC pty : JSR absa : CLC : ADC tmp
+    CMP tmp4 : BCS ngr3
+    STA tmp4 : STX tmp2
+.ngr3
+    INX : CPX #NPHONES+NGARAGES : BNE ngr1
+    LDY tmp2
+    RTS
+
+.healthtick
+    LDA health : CMP #MAXHEALTH : BCS ht9
+    INC regen : LDA regen : CMP #25 : BCC ht9
+    LDA #0 : STA regen
+    INC regsec : LDA regsec : CMP #15 : BCC ht9
+    LDA #0 : STA regsec
+    INC health
+    LDA #HF_HEARTS : ORA hudf : STA hudf
+.ht9
+    RTS
+
+.hurt                                        \ lose a heart
+    LDA #HF_HEARTS : ORA hudf : STA hudf
+    LDA #0 : STA regsec
+    DEC health : BEQ wasted
+    RTS
+
+.wasted
+    LDA #SFX_WASTED : JSR sfx
+    DEC lives : BNE ws1
+    \ game over: start again from nothing
+    JSR newgame
+    LDX #LO(m_over) : LDY #HI(m_over) : JSR setmsg
+    JMP ws2
+.ws1
+    LDA #MAXHEALTH : STA health
+    LDA money : SEC : SBC #100 : STA money     \ the hospital bill
+    LDA money+1 : SBC #0 : STA money+1
+    LDA #HF_MONEY : ORA hudf : STA hudf
+    BCS ws1a
+    LDA #0 : STA money : STA money+1
+.ws1a
+    LDA jstate : BEQ ws1b
+    JSR endjob
+.ws1b
+    LDA #0 : STA wanted
+    JSR killmovers
+    LDX #LO(m_wasted) : LDY #HI(m_wasted) : JSR setmsg
+.ws2
+    LDA #&FF : STA hudf
+    \ out of the hospital, on foot
+    LDX #HOSPITAL
+    LDA placex,X : CLC : ADC #XMARGIN : STA pxh
+    LDA placey,X : CLC : ADC #MARGIN : STA pyh
+    LDA #&80 : STA pxl : STA pyl
+    LDA #8 : STA ph
+    JMP respawn2
+    \ back on foot outside the police station
+.respawn
+    LDA #&80 : STA pxl : LDA #POLICEX+XMARGIN : STA pxh  \ (Sant Antoni: the Policía Local)
+    LDA #&80 : STA pyl : LDA #POLICEY+MARGIN : STA pyh
+    LDA #4 : STA ph
+.respawn2
+    LDA #0 : STA ps : STA vx : STA vy : STA mode : STA pfrm : STA pdmg
+    LDA ph : STA mh
+    JMP resetview                            \ (bank A: camera there, redraw everything)
+
+\ ===========================================================================
+\ Messages
+\ ===========================================================================
+.setmsg                                      \ show the 20 characters at X, Y
+    STX msgp : STY msgp+1
+    LDA #60 : STA msgt
+    LDA #HF_LINE : ORA hudf : STA hudf
+    RTS
+
+\ P: pause / go on (a fresh press each time)
+.pausek
+    LDA #129 : LDX #256-56 : LDY #&FF : JSR &FFF4   \ INKEY -56: P
+    CPX #&FF : BEQ pk1
+    LDA #0 : STA pkey
+    RTS
+.pk1
+    LDA pkey : BNE pk9
+    INC pkey
+    LDA paused : EOR #1 : STA paused : BEQ pk2
+    JSR hush
+    LDX #LO(m_paused) : LDY #HI(m_paused) : JMP setmsg
+.pk2
+    LDA #1 : STA msgt                         \ (the message goes)
+.pk9
+    RTS
+.m_paused  EQUS "PAUSED: P TO GO ON  ", 0
+
+
+
+.titlemsg
+    LDX #LO(m_title) : LDY #HI(m_title) : JMP setmsg
+.m_title EQUS "SANT ANTONI 87 MAP  ", 0
+.m_jobs EQUW m_car, m_pack, m_taxi, m_hot, m_heist
+.m_seen    EQUS "THEY CAN SEE YOU!   ", 0
+.m_lowlie  EQUS "LYING LOW: LOST 'EM ", 0
+.m_notjob  EQUS "NOT THE JOB CAR!    ", 0
+.m_crushed EQUS "CRUSHED! SCRAP `", 0
+.m_fixit   EQUS "FIX IT FIRST: GARAGE", 0
+.m_kinds   EQUW m_heist, m_smash, m_jail, m_deal, m_casino, m_payroll
+.m_smash   EQUS "SMASH+GRAB: GET CREW", 0
+.m_jail    EQUS "JAILBREAK: GET HIM  ", 0
+.m_deal    EQUS "THE DEAL: GET CREW  ", 0
+.m_casino  EQUS "CASINO JOB: GET CREW", 0
+.m_payroll EQUS "PAYROLL: GET CREW   ", 0
+.m_car     EQUS "CAR THEFT: STEAL IT ", 0
+.m_hot     EQUS "HOT CAR: STEAL IT   ", 0
+.m_tospray EQUS "GET IT RESPRAYED    ", 0
+.m_sprayed EQUS "RESPRAYED: DELIVER  ", 0
+.m_garage  EQUS "GARAGE  ", 0
+.m_park    EQUS "PARK IT ON THE SPOT ", 0
+.m_backin  EQUS "GET BACK IN THE CAR ", 0
+.m_runover EQUS "RUN OVER!           ", 0
+.m_punched EQUS "PUNCHED!            ", 0
+.m_pulled EQUS "DRAGGED OUT! FIGHT! ", 0
+.m_tookback EQUS "HE TOOK HIS CAR BACK", 0
+.m_rage    EQUS "ROAD RAGE!          ", 0
+.m_lost    EQUS "JOB CAR LOST! CRED-5", 0
+.m_jobcar  EQUS "JOB CAR ", 0
+.m_pack    EQUS "NARCOTICS: PICK UP  ", 0
+.m_taxi    EQUS "GETAWAY: FETCH CREW ", 0
+.m_gotgear EQUS "GOT THE GEAR: GO!   ", 0
+.m_gotcrew EQUS "CREW ON BOARD: GO!  ", 0
+.m_needcar EQUS "GET A CAR FOR THEM  ", 0
+.m_bigcar  EQUS "TOO MANY FOR A BIKE ", 0
+.m_late    EQUS "TOO LATE! CRED -5   ", 0
+.m_nowork  EQUS "NO MORE WORK HERE   ", 0
+.m_done    EQUS "JOB DONE! +`", 0
+.m_promo   EQUS "PROMOTED: "
+.m_boss    EQUS "YOU ARE THE BOSS!   ", 0
+.m_spray   EQUS "RESPRAYED -`", 0
+.m_toohot  EQUS "TOO HOT TO RESPRAY! ", 0
+.m_broke   EQUS "SPRAY COSTS `", 0
+.m_wreck   EQUS "CAR WRECKED! CRED-10", 0
+.m_wasted  EQUS "WASTED!    -`100    ", 0
+.m_over    EQUS "GAME OVER           ", 0
+.m_phone   EQUS "PHONE   ", 0
+.m_nobody  EQUS "NOBODY IS CALLING   ", 0
+.m_fare8   EQUS "FARE    "
+.m_pat8    EQUS "PATIENT "
+
+\ ===========================================================================
+\ Panel.  Row 0: £money  RANK  hearts lives.   Row 1: where to go, P/D,
+\ arrow, time left, car damage - or a message.
+\ ===========================================================================
+COL_YELLOW = 0 : COL_RED = 1 : COL_CYAN = 2 : COL_WHITE = 3 : COL_GREEN = 4 : COL_BLUE = 5
+
+.hud
+    LDA msgt : BEQ hu1
+    DEC msgt : BNE hu1
+    LDA #HF_LINE : ORA hudf : STA hudf       \ message over
+.hu1
+    LDA mode : CMP lmode : BEQ hu1a
+    STA lmode : LDA #&FF : STA ldmg
+.hu1a
+    LDA hudf : AND #HF_MONEY : BEQ hu2
+    LDA #0 : STA prow : STA pcolx : LDA #COL_YELLOW : STA pcolr
+    LDA #'`' : JSR pch
+    LDA money : STA tmp : LDA money+1 : STA tmp2
+    JSR printnum
+.hu2
+    LDA hudf : AND #HF_RANK : BEQ hu3
+    LDA #0 : STA prow : LDA #7 : STA pcolx : LDA #COL_CYAN : STA pcolr
+    LDA wanted : BEQ hu2r
+    LDA #COL_BLUE : STA pcolr
+    LDX #0
+.hu2s
+    STX tmp3
+    LDA #GL_STAR : CPX wanted : BCC hu2t
+    LDA #' '
+.hu2t
+    JSR pch
+    LDX tmp3 : INX : CPX #7 : BNE hu2s
+    JMP hu3
+.hu2r
+    LDA rank : ASL A : ASL A : ASL A : SEC : SBC rank : TAY
+    LDA #7 : STA cnt2
+.hu2a
+    STY tmp3 : LDA rankname,Y : JSR pch : LDY tmp3 : INY
+    DEC cnt2 : BNE hu2a
+.hu3
+    LDA hudf : AND #HF_HEARTS : BEQ hu4
+    LDA #0 : STA prow : LDA #15 : STA pcolx : LDA #COL_RED : STA pcolr
+    LDX #0
+.hu3a
+    STX tmp3
+    LDA #GL_HEART : CPX health : BCC hu3b
+    LDA #GL_HEART0
+.hu3b
+    JSR pch
+    LDX tmp3 : INX : CPX #MAXHEALTH : BNE hu3a
+    LDA #COL_CYAN : STA pcolr
+    LDA lives : ORA #'0' : JSR pch
+.hu4
+    LDA #1 : STA prow
+    LDA msgt : BEQ hu5
+    \ a message
+    LDA hudf : AND #HF_LINE : BNE hu4m
+    JMP hu9
+.hu4m
+    LDA #0 : STA pcolx : LDA #COL_WHITE : STA pcolr
+    LDA msgp : STA src : LDA msgp+1 : STA src+1
+    LDY #0
+.hu4n
+    STY cnt2 : LDA (src),Y : BEQ hu4o
+    JSR pch : LDY cnt2 : INY : BNE hu4n
+.hu4o
+    JMP hu9
+.hu5
+    LDA hudf : AND #HF_LINE : BNE hu5z
+    JMP hu6
+.hu5z
+    \ the whole line: place (or PHONE), P/D
+    LDA #0 : STA pcolx : LDA #COL_YELLOW : STA pcolr
+    LDX #LO(m_phone) : LDY #HI(m_phone)
+    LDA jstate : BNE hu5y
+    LDA story : CMP #2 : BCS hu5a
+    LDX #LO(mname) : LDY #HI(mname) : JMP hu5a
+.hu5y
+    LDX #LO(m_garage) : LDY #HI(m_garage)
+    LDA jstate : CMP #3 : BEQ hu5a
+    JSR carjobq : BNE hu5d
+    LDY jstate : CPY #1 : BNE hu5d
+    LDX #LO(m_jobcar) : LDY #HI(m_jobcar) : JMP hu5a
+.hu5d
+    LDX job
+    CPX #TAXIJOB : BNE hu5t                  \ (a fare: where they want to go, or FARE)
+    LDA fdest : LDY jstate : CPY #2 : BEQ hu5b
+    LDX #LO(m_fare8) : LDY #HI(m_fare8) : JMP hu5a
+.hu5t
+    CPX #AMBJOB : BNE hu5u
+    LDY jstate : CPY #1 : BNE hu5u
+    LDX #LO(m_pat8) : LDY #HI(m_pat8) : JMP hu5a
+.hu5u
+    LDA jobpick,X : LDY jstate : CPY #1 : BEQ hu5b : CPY #5 : BEQ hu5b
+    CPY #4 : BCC hu5e
+    LDA jobmid,X : JMP hu5b                  \ (a heist: the bank)
+.hu5e
+    LDA jobdrop,X
+.hu5b
+    ASL A : ASL A : ASL A : CLC : ADC #LO(placename) : TAX
+    LDA #HI(placename) : ADC #0 : TAY
+.hu5a
+    JSR paneltext8
+    LDA #COL_CYAN : STA pcolr                \ (Sant Antoni: P/D straight after the name)
+    LDA #' '
+    LDY jstate : BEQ hu5c
+    LDA #'P' : CPY #1 : BEQ hu5c
+    LDA #'D' : CPY #2 : BEQ hu5c
+    LDA #'R' : CPY #3 : BEQ hu5c
+    LDA #'P' : CPY #5 : BEQ hu5c
+    LDA #'B'
+.hu5c
+    JSR pch                                  \ (9-10: the distance; 12 and 15 blank)
+    LDA #12 : STA pcolx : LDA #' ' : JSR pch
+    LDA #15 : STA pcolx : LDA #' ' : JSR pch
+    LDA #&FF : STA larrow : STA ldmg : STA ldist
+    LDA #HF_TIME : ORA hudf : STA hudf
+.hu6
+    JSR arrow
+    LDA hudf : AND #HF_TIME : BEQ hu7
+    LDA #13 : STA pcolx : LDA #COL_WHITE : STA pcolr
+    LDA jstate : BNE hu6a
+    JSR pch2
+    JMP hu7
+.hu6a
+    LDX job : LDA jobtime,X : BNE hu6d
+    JSR pch2                                 \ (no clock on a heist)
+    JMP hu7
+.hu6d
+    LDA jtime : CMP #10 : BCS hu6b
+    LDX #COL_RED : STX pcolr
+.hu6b
+    LDX #'0'-1
+.hu6c
+    INX : SEC : SBC #10 : BCS hu6c
+    ADC #10 : PHA
+    TXA : JSR pch
+    PLA : ORA #'0' : JSR pch
+.hu7
+    \ car damage: four blocks
+    LDA mode : BEQ hu7a
+    LDA pdmg : LSR A : LSR A : LSR A
+.hu7a
+    ORA #&80                                 \ (on foot: &80, no bar)
+    CMP ldmg : BEQ hu9
+    STA ldmg
+    LDA #16 : STA pcolx : LDA #COL_GREEN : STA pcolr
+    LDX #0
+.hu7b
+    STX tmp3
+    LDA #' ' : LDY mode : BEQ hu7c
+    LDA ldmg : AND #&7F : STA tmp4
+    LDA #GL_BLOCK : LDX tmp3 : CPX tmp4 : BCS hu7c   \ block i full while i >= damage/8
+    LDA #GL_BLOCK0
+.hu7c
+    JSR pch
+    LDX tmp3 : INX : CPX #4 : BNE hu7b
+.hu9
+    LDA #0 : STA hudf
+    JMP hudflush
+
+\ the arrow to the place, or to the nearest phone with work
+.arrow
+    LDA msgt : BEQ ar0
+    RTS
+.ar0
+    LDA navf : BNE ar0j                      \ (a job, or the satnav - test 33)
+    LDA story : CMP #2 : BCS ar1             \ (the opening, the first job: to jx, jy)
+.ar0j
+    LDA jx : STA tmp : LDA jy : STA tmp2
+    JMP ar3
+.ar1
+    \ nearest phone that still has jobs
+    LDA #&FF : STA tmp4
+    LDY #NPHONES-1
+.ar2
+    LDA phonejob,Y : CMP #JOBSPERPHONE : BCS ar2b
+    LDA overx,Y : SEC : SBC ptx : JSR absa : STA tmp3
+    LDA overy,Y : SEC : SBC pty : JSR absa : CLC : ADC tmp3
+    BCS ar2b
+    CMP tmp4 : BCS ar2b
+    STA tmp4 : LDA overx,Y : STA tmp : LDA overy,Y : STA tmp2
+.ar2b
+    DEY : BPL ar2
+    LDA tmp4 : CMP #&FF : BNE ar3
+    LDA #' ' : BNE ar8                       \ no work anywhere
+.ar3
+    \ dx = place - player, dy likewise, halved (test 31.4: the map's 189
+    \ rows tall now, too far for a signed byte); one of 8 directions
+    LDA tmp : SEC : SBC ptx : ROR A : EOR #&80 : STA dl     \ signed dx/2
+    LDA tmp2 : SEC : SBC pty : ROR A : EOR #&80 : STA dh    \ signed dy/2
+    LDA dl : JSR absa : STA tmp
+    LDA dh : JSR absa : STA tmp2
+    ORA tmp : BNE ar4
+    LDA #GL_HERE : BNE ar8
+.ar4
+    LDX #0                                    \ bit 0: x matters, bit 1: y matters
+    LDA tmp2 : ASL A : CMP tmp : BCC ar5a      \ 2|dy| >= |dx|: y matters
+    LDX #2
+.ar5a
+    LDA tmp : ASL A : CMP tmp2 : BCC ar6       \ 2|dx| < |dy|: x doesn't
+    INX
+.ar6
+    \ X: 1 = E/W, 2 = N/S, 3 = diagonal
+    LDY #0
+    CPX #2 : BEQ ar7a
+    LDA dl : BMI ar6a
+    LDY #2 : BNE ar6b                         \ E
+.ar6a
+    LDY #6                                    \ W
+.ar6b
+    CPX #1 : BEQ ar7
+    \ diagonal: NE 1, SE 3, SW 5, NW 7
+    LDA dh : BMI ar6c
+    \ southwards
+    LDY #3 : LDA dl : BPL ar7 : LDY #5 : BNE ar7
+.ar6c
+    LDY #1 : LDA dl : BPL ar7 : LDY #7 : BNE ar7
+.ar7a
+    LDY #4 : LDA dh : BPL ar7 : LDY #0       \ S or N
+.ar7
+    TYA : CLC : ADC #GL_N
+.ar8
+    CMP larrow : BEQ ar9
+    STA larrow
+    PHA
+    LDA #1 : STA prow : LDA #11 : STA pcolx : LDA #COL_WHITE : STA pcolr
+    PLA : JMP pch
+.ar9
+    RTS
+
+
+\ put character A at pcolx, prow (colour pcolr) into the panel to be drawn
+\ two spaces
+.pch2
+    LDA #' ' : JSR pch : LDA #' '
+.pch
+    PHA
+    LDA prow : BEQ pch1
+    LDA #20
+.pch1
+    CLC : ADC pcolx : CMP #40 : BCS pchx     \ (test 33: never past the panel's end -
+    TAX                                      \  row 1 runs on into row 0's colours)
+    PLA : STA pwant,X
+    LDA pcolr : STA pwcol,X
+    INC pcolx
+    RTS
+.pchx
+    PLA : RTS
+
+\ draw up to 6 panel characters that have changed (so no frame gets long)
+.hudflush
+    LDA #6 : STA cnt2
+    LDX #39
+.hq1
+    LDA pwant,X : CMP pshow,X : BNE hq2
+    LDA pwcol,X : CMP pscol,X : BEQ hq4
+.hq2
+    LDA pwant,X : STA pshow,X
+    LDA pwcol,X : STA pscol,X : STA pcolr
+    STX tmp3
+    LDA #0 : STA prow
+    TXA : CMP #20 : BCC hq3
+    SBC #20 : INC prow
+.hq3
+    TAX                                \ (X is the column now)
+    LDY tmp3 : LDA pshow,Y
+    JSR panelchar
+    LDX tmp3
+    DEC cnt2 : BEQ hq9
+.hq4
+    DEX : BPL hq1
+.hq9
+    RTS
+
+\ panel all blank
+.hudclear
+    LDX #39
+.hc1
+    LDA #' ' : STA pwant,X : STA pshow,X
+    LDA #0 : STA pwcol,X : STA pscol,X
+    DEX : BPL hc1
+    RTS
+
+\ 8 characters from (X, Y)
+.paneltext8
+    STX src : STY src+1
+    LDY #0
+.p8a
+    STY cnt2 : LDA (src),Y
+    JSR pch
+    LDY cnt2 : INY : CPY #8 : BNE p8a
+    RTS
+
+\ tmp/tmp2 as 5 digits at pcolx
+.printnum
+    LDX #0
+.pn1
+    LDA #0 : STA dgt
+.pn2
+    LDA tmp : SEC : SBC p10l,X : STA tmp3
+    LDA tmp2 : SBC p10h,X : BCC pn3
+    STA tmp2 : LDA tmp3 : STA tmp
+    INC dgt : JMP pn2
+.pn3
+    STX tmp4
+    LDA dgt : ORA #'0' : JSR pch
+    LDX tmp4 : INX : CPX #5 : BNE pn1
+    RTS
+
+\ tmp/tmp2 into msgbuf from X, without leading zeros
+.numtobuf
+    STX tmp4
+    LDX #0 : STX tmp3                         \ tmp3: a digit printed yet
+.nb1
+    LDA #0 : STA dgt
+.nb2
+    LDA tmp : SEC : SBC p10l,X : STA ko
+    LDA tmp2 : SBC p10h,X : BCC nb3
+    STA tmp2 : LDA ko : STA tmp
+    INC dgt : JMP nb2
+.nb3
+    LDA dgt : ORA tmp3 : BNE nb4
+    CPX #4 : BNE nb5                          \ (always print the last digit)
+.nb4
+    LDA #1 : STA tmp3
+    LDA dgt : ORA #'0'
+    STX ko : LDX tmp4 : STA msgbuf,X : INC tmp4 : LDX ko
+.nb5
+    INX : CPX #5 : BNE nb1
+    RTS
+
+.p10l EQUB LO(10000), LO(1000), LO(100), LO(10), 1
+.p10h EQUB HI(10000), HI(1000), HI(100), HI(10), 0
+
+\ panel colours: left-pixel and right-pixel bits for yellow, red, cyan, white, green
+.pcoll EQUB &0A, &02, &28, &2A, &08, &20
+.pcolr_ EQUB &05, &01, &14, &15, &04, &10

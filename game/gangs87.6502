@@ -1,0 +1,248 @@
+\ ===========================================================================
+\ Sant Antoni '87, bank C: the gangs.
+\  - each gang trusts you 0-100 (trust).  Meeting Mariano: 40.  His first job:
+\    +20.  Every job done after that: +5 (watching cred go up).
+\  - gang members stand about their hangouts (Mariano outside his bar, three
+\    at the gang's finca), put there when you come within 10 squares
+\  - hit one (punch, run him down) and the whole gang there turns on you:
+\    trust -30 and they come at you for a while (ghost)
+\  - trust under 20: they're against you whenever you turn up; jobs still
+\    win it back
+\  - f0 (no bent cop waiting): the status screen - the gangs you've met and
+\    where you stand with each, your cash and what you're carrying
+\ ===========================================================================
+hthug   = &0FEE                         \ hangouts already sent at you while hostile (bits)
+lastcred = &0FEF                        \ 2: cred last frame
+hcur    = &0FF1
+NHANG = 5
+
+\ the hangouts: gang, x, y, heading
+.hgang EQUB 0, 0, 0, 0, 1
+.hx    EQUB BARX, MEETX+1, MEETX+1, MEETX+1, NEUSX
+.hy    EQUB BARY, MEETY-1, MEETY, MEETY+1, NEUSY
+.hhead EQUB 12, 4, 8, 12, 0
+.hbit  EQUB 1, 2, 4, 8, 16
+
+\ a new game: nobody met, nobody after you
+.gnew
+    LDX #NGANG-1 : LDA #0
+.ga_gn1
+    STA trust,X : STA ghost,X : DEX : BPL ga_gn1
+    STA hthug : STA gmet
+    LDA cred : STA lastcred : LDA cred+1 : STA lastcred+1
+    LDA #&FF : LDX #NHANG-1
+.ga_gn2
+    STA gslot,X : DEX : BPL ga_gn2
+    RTS
+
+\ every frame (from invframe)
+.gangframe
+    \ jobs done: cred up, Mariano's lot trust you more (once his first job's done)
+    LDA cred : CMP lastcred : BNE ga_gf1
+    LDA cred+1 : CMP lastcred+1 : BEQ ga_gf3
+.ga_gf1
+    LDA cred+1 : CMP lastcred+1 : BCC ga_gf2
+    BNE ga_gf1a
+    LDA cred : CMP lastcred : BCC ga_gf2
+.ga_gf1a
+    LDA story : CMP #2 : BCC ga_gf2
+    LDX #0 : LDA #TRUSTJOB : JSR trustup
+.ga_gf2
+    LDA cred : STA lastcred : LDA cred+1 : STA lastcred+1
+.ga_gf3
+    \ every 256 frames: is Mariano about at his bar, the gang at their finca?
+    \ (only changed while the place is out of sight)
+    LDA invtick : BNE ga_gf3b
+    LDA #BARX : SEC : SBC ptx : JSR absa : CMP #12 : BCS ga_gf3a
+    LDA #BARY : SEC : SBC pty : JSR absa : CMP #9 : BCC ga_gf3c
+.ga_gf3a
+    JSR rnd : AND #1 : STA marin
+.ga_gf3c
+    LDA #MEETX : SEC : SBC ptx : JSR absa : CMP #12 : BCS ga_gf3d
+    LDA #MEETY : SEC : SBC pty : JSR absa : CMP #9 : BCC ga_gf3b
+.ga_gf3d
+    JSR rnd : AND #1 : STA gangin
+.ga_gf3b
+    \ the gangs calming down, every 4 frames
+    LDA invtick : AND #3 : BNE ga_gf6
+    LDX #NGANG-1
+.ga_gf4
+    LDA ghost,X : BEQ ga_gf5
+    DEC ghost,X : BNE ga_gf5
+    JSR calmed
+.ga_gf5
+    DEX : BPL ga_gf4
+.ga_gf6
+    JMP hangq
+
+\ gang X's trust + A (to 100)
+.trustup
+    CLC : ADC trust,X : CMP #101 : BCC ga_tu1
+    LDA #100
+.ga_tu1
+    STA trust,X
+    RTS
+
+\ is gang A against you?  carry set if so
+.hostile
+    TAX
+    LDA gmet : AND hbit,X : BEQ ga_ho0        \ (not met them yet: nothing against you)
+    LDA ghost,X : BNE ga_ho1
+    LDA trust,X : CMP #TRUSTLOW : BCC ga_ho1
+.ga_ho0
+    CLC : RTS
+.ga_ho1
+    SEC : RTS
+
+\ gang X calmed down: its hangouts can be stood at again
+.calmed
+    STX tmp4
+    LDY #NHANG-1
+.ga_ca1
+    LDA hgang,Y : CMP tmp4 : BNE ga_ca2
+    LDA hbit,Y : EOR #&FF : AND hthug : STA hthug
+.ga_ca2
+    DEY : BPL ga_ca1
+    LDX tmp4
+    RTS
+
+\ one hangout a frame: is its man standing there still, or has he been hit?
+.hangq
+    LDX hcur : INX : CPX #NHANG : BCC P%+4 : LDX #0
+    STX hcur
+    JSR hcond : BCC ga_hq0
+    \ not about now: if he's still standing there, out of sight, he goes
+    LDY gslot,X : CPY #NOBJ : BCS ga_hq9
+    LDA OTYPE,Y : CMP #OB_WALKER : BNE ga_hqf
+    LDA OXH,Y : SEC : SBC pxh : JSR absa : CMP #12 : BCS ga_hqo
+    LDA OYH,Y : SEC : SBC pyh : JSR absa : CMP #9 : BCC ga_hq9
+.ga_hqo
+    LDA #OB_NONE : STA OTYPE,Y
+.ga_hqf
+    LDA #&FF : STA gslot,X
+    RTS
+.ga_hq0
+    LDY gslot,X : CPY #NOBJ : BCS ga_hq5
+    LDA OTYPE,Y : CMP #OB_WALKER : BNE ga_hq2
+    LDA OPLAN,Y : CMP #&FE : BNE ga_hq2
+    LDA OTIM,Y : BEQ ga_hq9                     \ (standing there: fine)
+.ga_hq2
+    \ he's changed: hit (fighting, on the ground) - or gone, or sent at you
+    LDA OTYPE,Y
+    CMP #OB_HURT : BNE ga_hq2a
+    CPX #0 : BNE ga_hq3
+    JSR marhurt                              \ (Mariano run over: the hospital)
+    LDX hcur
+    JMP ga_hq3
+.ga_hq2a
+    CMP #OB_THUG : BEQ ga_hq3
+    CMP #OB_HURT : BEQ ga_hq3
+    LDA #&FF : STA gslot,X                   \ (gone: forget him)
+.ga_hq9
+    RTS
+.ga_hq3
+    LDA hgang,X : JSR hostile : BCS ga_hq9      \ (sent at you already)
+    LDX hcur : LDA #&FF : STA gslot,X
+    LDA hgang,X
+    JMP turngang
+.ga_hq5
+    \ nobody there: put him there if you're near
+    LDA hx,X : SEC : SBC ptx : JSR absa : CMP #10 : BCS ga_hq9
+    LDA hy,X : SEC : SBC pty : JSR absa : CMP #10 : BCS ga_hq9
+    LDA hgang,X : JSR hostile : LDX hcur : BCC ga_hq6
+    LDA hthug : AND hbit,X : BNE ga_hq9         \ (against you: one sent from each, once)
+.ga_hq6
+    JSR freeslot : BCS ga_hq9
+    LDX hcur
+    TYA : STA gslot,X
+    LDA hy,X : PHA : LDA hx,X : TAX : PLA : JSR standat
+    LDX hcur : LDA hhead,X : STA OH,Y
+    LDA hgang,X : JSR hostile : BCC ga_hq9
+    LDX hcur : LDA hthug : ORA hbit,X : STA hthug
+    LDA #&FF : STA gslot,X
+    JMP setthug
+
+\ hangout X in use?  carry clear if so (Mariano's bar: not while he's in
+\ your car; the gang's finca: once you've taken him there)
+.hcond
+    CPX #4 : BEQ ga_hc4
+    CPX #0 : BEQ ga_hcm
+    \ the finca gang: about when they are (gangin) - and while they've a job out
+    LDA story : CMP #2 : BCC ga_hcg1
+    LDA gangin : BNE ga_hcy : BEQ ga_hcn
+.ga_hcg1
+    CMP #1 : BNE ga_hcn
+    LDA mstep : CMP #MERRGET : BCC ga_hcn
+    LDA egiver : BEQ ga_hcn : CMP #4 : BCS ga_hcn : BCC ga_hcy
+.ga_hcm
+    \ Mariano: always, till his first job's done (not in your car, not in
+    \ hospital); then when he's about (marin) - and while he's a job out
+    LDA story : BEQ ga_hcy
+    CMP #2 : BCC ga_hcm1
+    LDA marin : BNE ga_hcy : BEQ ga_hcn
+.ga_hcm1
+    LDA mstep : CMP #MDRIVE : BEQ ga_hcn
+    CMP #MHOSP : BCC ga_hcy
+    CMP #MERRGET : BCS ga_hcy
+.ga_hcn
+    SEC : RTS
+.ga_hcy
+    CLC : RTS
+.ga_hc4
+    \ Neus: once Mariano's done with you
+    LDA story : BEQ ga_hcn
+    CMP #2 : BCS ga_hcy
+    LDA mstep : CMP #MBOAT : BCS ga_hcy
+    BCC ga_hcn
+
+\ gang A turns on you: trust down, its men there come at you
+.turngang
+    STA tmp4 : TAX
+    LDA gmet : ORA hbit,X : STA gmet
+    LDA trust,X : SEC : SBC #TRUSTHIT : BCS ga_tg1
+    LDA #0
+.ga_tg1
+    STA trust,X
+    LDA #250 : STA ghost,X                   \ (about 40 seconds)
+    LDX #NHANG-1
+.ga_tg2
+    LDA hgang,X : CMP tmp4 : BNE ga_tg3
+    LDA hthug : ORA hbit,X : STA hthug
+    LDY gslot,X : CPY #NOBJ : BCS ga_tg3
+    LDA #&FF : STA gslot,X
+    LDA OTYPE,Y : CMP #OB_WALKER : BNE ga_tg3
+    STX hcur : JSR setthug : LDX hcur
+.ga_tg3
+    DEX : BPL ga_tg2
+    LDA #SFX_NO : JSR sfx
+    LDX #LO(ga_m_turn) : LDY #HI(ga_m_turn) : JMP setmsg
+
+\ the man at Y comes at you, fists up
+.setthug
+    LDA #OB_THUG : STA OTYPE,Y
+    LDA #225 : STA OTIM,Y                    \ (on his feet straight away)
+    LDA #&40 : STA ODMG,Y                    \ (he'll fight)
+    LDA #0 : STA OSPD,Y : STA OKEYS,Y : STA ORV,Y : STA OSTUCK,Y
+    LDA #&FF : STA OLINK,Y : STA OPLAN,Y
+    RTS
+
+.ga_m_turn EQUS "THE GANG TURN ON YOU", 0
+
+\ somebody standing still at square X, A (Y = the slot)
+.standat
+    CLC : ADC #MARGIN : STA OYH,Y
+    TXA : CLC : ADC #XMARGIN : STA OXH,Y
+    LDA #&80 : STA OXL,Y : STA OYL,Y
+    LDA #OB_WALKER : STA OTYPE,Y
+    LDA #0 : STA OH,Y : STA OSPD,Y : STA ODRAWN,Y : STA OFRM,Y : STA ONEED,Y : STA OTIM,Y
+    LDA #&FE : STA OPLAN,Y
+    RTS
+
+\ the status screen (f0) is in bank D (status87.6502), its entry at &8018
+.status JSR tod : EQUW &8018
+
+\ the missions are in bank D (mission87.6502)
+.mission  JSR tod : EQUW &8024
+.neusq    JSR tod : EQUW &8027
+.missfail JSR tod : EQUW &802A
+.marhurt  JSR tod : EQUW &802D

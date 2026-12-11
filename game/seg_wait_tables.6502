@@ -1,0 +1,6 @@
+.waitframe
+    LDA vcount : SEC : SBC lastv : CMP #2 : BCC waitframe
+    LDA vcount : STA lastv
+    RTS
+
+\ (maketables: in bank C now - tables87.6502)

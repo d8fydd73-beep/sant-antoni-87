@@ -1,0 +1,298 @@
+\ ===========================================================================
+\ Sant Antoni '87, bank E (was D): the status screen (f0).  The game stops while it's
+\ up: the playfield cleared, then WHO YOU KNOW - the gangs you've met, how far
+\ each trusts you - and what you're carrying, in the MOS font.  f0 again to go
+\ on.  Called from bank C (gangs87) by the far call to &8018.
+\ ===========================================================================
+trow = &0FF3 : tcol = &0FF4 : tclr = &0FF5 : tptr = dl : tk = &0FF9   \ (tptr: zero page dl-dh - scratch, the game being stopped)
+
+.status
+    JSR bhush
+    LDX #LO(ga_m_stat) : LDY #HI(ga_m_stat) : JSR setmsg
+    JSR bhud : JSR bhudflush : JSR bhudflush : JSR bhudflush
+    \ the playfield cleared
+    LDA #&30 : STA scr+1 : LDA #0 : STA scr : TAY
+.ga_st0
+    STA (scr),Y : INY : BNE ga_st0
+    INC scr+1 : LDX scr+1 : CPX #&80 : BNE ga_st0
+    LDA #1 : LDX #2 : LDY #3 : JSR tstr : EQUS "WHO YOU KNOW", 0
+    \ the gangs: met ones by name, trust bar and number; others not yet
+    LDA #0 : STA tk
+.ga_st1
+    LDA tk : ASL A : ASL A : ADC #3 : STA trow            \ (rows 3, 7, 11)
+    LDX tk : LDA gmet : AND dbit,X : BEQ P%+5 : JMP ga_st2
+    LDA trow : LDX #1 : LDY #5 : JSR tstr : EQUS "? ? ?", 0
+    INC trow : INC trow
+    \ (test 31: where to find them)
+    LDA tk : CMP #1 : BNE ga_sh1
+    LDA trow : LDX #1 : LDY #6 : JSR tstr : EQUS "NEUS: END OF PIER", 0
+    JMP ga_st5
+.ga_sh1
+    LDA mchain : CMP #4 : BCC ga_sh2
+    LDA trow : LDX #1 : LDY #6 : JSR tstr : EQUS "XAVI: ES PARAISO", 0
+    JMP ga_st5
+.ga_sh2
+    LDA trow : LDX #1 : LDY #5 : JSR tstr : EQUS "DO MARIANO'S FIRST", 0
+    JMP ga_st5
+.ga_st2
+    LDA trow : LDX #1 : LDY #7 : JSR tstrp
+    LDA tk : ASL A : TAX : LDA gnames,X : STA tptr : LDA gnames+1,X : STA tptr+1
+    JSR tptrs
+    \ the bar: ten blocks, one per 10 trust; green, yellow under 50, red under 20
+    INC trow
+    LDX tk : LDA trust,X : STA tmp
+    LDY #2 : CMP #50 : BCS ga_st3
+    LDY #3 : CMP #TRUSTLOW : BCS ga_st3
+    LDY #1
+.ga_st3
+    STY tclr
+    LDA #1 : STA tcol
+    LDA #0 : STA tmp2
+.ga_st4
+    \ (block k lit when trust > 10k: compare trust with k * 10)
+    LDA tmp2 : ASL A : STA tmp3 : ASL A : ASL A : CLC : ADC tmp3 : ADC #9   \ k * 10 + 9: lit when trust is over it
+    CMP tmp : LDA #'.' : BCS ga_st4a
+    LDA #127                                                       \ (a solid block)
+.ga_st4a
+    JSR tchar
+    INC tcol : INC tmp2 : LDA tmp2 : CMP #10 : BNE ga_st4
+    \ the number, and a word
+    INC tcol
+    LDA tmp : JSR tnum
+    LDX tk : LDA ghost,X : BNE ga_st4b
+    LDA trust,X : CMP #TRUSTLOW : BCS ga_st5
+.ga_st4b
+    LDA trow : CLC : ADC #1 : LDX #1 : LDY #1 : JSR tstr : EQUS "AGAINST YOU", 0
+.ga_st5
+    INC tk : LDA tk : CMP #NGANG : BEQ ga_st6
+    JMP ga_st1
+.ga_st6
+    \ the old bus (test 31): the parts fitted, while you're on it
+    LDA okstate : CMP #1 : BNE ga_sb9
+    LDA #15 : LDX #1 : LDY #3 : JSR tstr : EQUS "BUS PARTS: ", 0
+    LDA okparts : LDX #0
+.ga_sb1
+    LSR A : BCC P%+3 : INX
+    CMP #0 : BNE ga_sb1
+    TXA : JSR tnum
+    LDA trow : LDX tcol : INX : INX : LDY #3 : JSR tstr : EQUS "OF 5", 0
+.ga_sb9
+    \ what you carry, one every other row (test 31: easier to read)
+    LDA #17 : LDX #1 : LDY #6 : JSR tstr : EQUS "CARRYING", 0
+    LDA #0 : STA tk
+.ga_st7
+    LDA tk : ASL A : CLC : ADC #19 : STA trow
+    LDA #1 : STA tcol : LDA #7 : STA tclr
+    LDA #'F' : JSR tchar : INC tcol
+    LDA tk : CLC : ADC #'1' : JSR tchar : INC tcol : INC tcol
+    LDX tk : LDA inv,X
+    ASL A : ASL A : ASL A : ASL A : CLC : ADC #LO(ditemname) : STA tptr
+    LDA #HI(ditemname) : ADC #0 : STA tptr+1
+    LDA #16 : STA tmp3
+.ga_st7b
+    LDY #0 : LDA (tptr),Y : JSR tchar : INC tcol
+    INC tptr : BNE ga_st7c : INC tptr+1
+.ga_st7c
+    DEC tmp3 : BNE ga_st7b
+    INC tk : LDA tk : CMP #INVN : BNE ga_st7
+    \ wait: f0 up, f0 down, f0 up
+.ga_sw1
+    JSR dframe : JSR f0q : BEQ ga_sw1
+.ga_sw2
+    JSR dframe : JSR f0q : BNE ga_sw2
+.ga_sw3
+    JSR dframe : JSR f0q : BEQ ga_sw3
+    \ (test 33) f0 again: the story so far, then f0 to go on
+    JSR storyp
+.ga_sw4
+    JSR dframe : JSR f0q : BNE ga_sw4
+.ga_sw5
+    JSR dframe : JSR f0q : BEQ ga_sw5
+    LDA #&40 : ORA invk : STA invk           \ (still down as far as the f keys go)
+    LDA #1 : STA msgt : LDA #&FF : STA hudf
+    JMP resetview
+.f0q                                         \ Z set while f0 is down
+    LDA #129 : LDX #256-33 : LDY #&FF : JSR &FFF4
+    CPX #&FF : RTS
+.ga_m_stat EQUS "STATUS: F0 TO GO ON ", 0
+
+\ ---------------------------------------------------------------------------
+\ (test 33) the second page: how far you are with each story
+\ ---------------------------------------------------------------------------
+.storyp
+    LDA #&30 : STA scr+1 : LDA #0 : STA scr : TAY
+.ga_sy0
+    STA (scr),Y : INY : BNE ga_sy0
+    INC scr+1 : LDX scr+1 : CPX #&80 : BNE ga_sy0
+    LDA #1 : LDX #2 : LDY #3 : JSR tstr : EQUS "THE STORY SO FAR", 0
+    \ Mariano's bars
+    LDA #4 : LDX #1 : LDY #7 : JSR tstr : EQUS "MARIANO'S BARS", 0
+    LDA mchain : LDX #4 : LDY #5 : JSR tfrac
+    \ the harbour
+    LDA #8 : LDX #1 : LDY #7 : JSR tstr : EQUS "THE HARBOUR FAMILY", 0
+    LDA hchain : LDX #4 : LDY #9 : JSR tfrac
+    \ Pepita's bus
+    LDA #12 : LDX #1 : LDY #7 : JSR tstr : EQUS "PEPITA'S OLD BUS", 0
+    LDA okstate : BNE ga_sy1
+    LDA #13 : LDX #3 : LDY #5 : JSR tstr : EQUS "NOT YET", 0
+    JMP ga_sy3
+.ga_sy1
+    CMP #2 : BCC ga_sy2
+    LDA #13 : LDX #3 : LDY #2 : JSR tstr : EQUS "GONE TO IBIZA: DONE", 0
+    JMP ga_sy3
+.ga_sy2
+    LDA #13 : LDX #3 : LDY #6 : JSR tstr : EQUS "PARTS ", 0
+    LDA okparts : LDX #0
+.ga_sy2a
+    LSR A : BCC P%+3 : INX
+    CMP #0 : BNE ga_sy2a
+    TXA : JSR tnum
+    LDA trow : LDX tcol : INX : INX : LDY #6 : JSR tstr : EQUS "OF 5", 0
+.ga_sy3
+    \ the club money
+    LDA #16 : LDX #1 : LDY #7 : JSR tstr : EQUS "THE CLUB MONEY", 0
+    LDA cchain : LDX #6 : LDY #17 : JSR tfrac
+    \ Glory's
+    LDA #20 : LDX #1 : LDY #7 : JSR tstr : EQUS "GLORY'S", 0
+    LDA cchain : CMP #NCLUB+1 : BCS ga_sy4
+    LDA gmet : AND #8 : BEQ ga_sy6
+    LDA #21 : LDX #3 : LDY #2 : JSR tstr : EQUS "PAID: TONIGHT!", 0
+    RTS
+.ga_sy6
+    LDA #21 : LDX #3 : LDY #5 : JSR tstr : EQUS "PRICE `20000", 0
+    \ (test 33.3) what's in the bank towards it
+    LDA #23 : LDX #3 : LDY #6 : JSR tstr : EQUS "BANKED `", 0
+    LDA BANKL : STA tmp : LDA BANKL+1 : STA tmp2 : JMP tmoney2
+.ga_sy4
+    BNE ga_sy5
+    LDA #21 : LDX #3 : LDY #2 : JSR tstr : EQUS "YOURS! NOW THE BOAT", 0
+    RTS
+.ga_sy5
+    LDA #21 : LDX #3 : LDY #2 : JSR tstr : EQUS "YOURS! THE END", 0
+    RTS
+\ "MISSIONS n OF t" on row Y, from n (A) of t (X): green when done
+.tfrac
+    STA tk : STY trow : TXA : PHA            \ (tk: n; the total on the stack - tstr uses tmp)
+    STX tmp2
+    LDY #6 : LDA tk : CMP tmp2 : BCC P%+4 : LDY #2
+    LDA trow : LDX #3 : JSR tstr : EQUS "MISSIONS ", 0
+    LDA tk : JSR tnum
+    INC tcol
+    LDA #'O' : JSR tchar : INC tcol : LDA #'F' : JSR tchar : INC tcol : INC tcol
+    PLA : ORA #'0' : JMP tchar
+.gnames EQUW ga_gn_mar, ga_gn_harb, ga_gn_club
+.ga_gn_mar  EQUS "MARIANO'S BARS", 0
+.ga_gn_harb EQUS "THE HARBOUR FAMILY", 0
+.ga_gn_club EQUS "THE CLUB MONEY", 0
+
+\ text: the string after the JSR at row A, column X, colour Y
+.tstr
+    JSR tstrp
+    PLA : STA tptr : PLA : STA tptr+1
+    INC tptr : BNE ga_ts1 : INC tptr+1
+.ga_ts1
+    JSR tptrs
+    LDA tptr+1 : PHA : LDA tptr : PHA        \ (back to after the string's 0)
+    RTS
+\ row A, column X, colour Y
+.tstrp
+    STA trow : STX tcol : STY tclr
+    RTS
+\ the string at tptr (left pointing at its 0)
+.tptrs
+    LDY #0 : LDA (tptr),Y : BEQ ga_tp9
+    JSR tchar : INC tcol
+    INC tptr : BNE tptrs : INC tptr+1 : JMP tptrs
+.ga_tp9
+    RTS
+\ A as a number (0-255), no leading zeros
+.tnum
+    LDX #0 : STX tmp3
+    LDY #100 : JSR tdig
+    LDY #10 : JSR tdig
+    ORA #'0' : JMP tchar
+.tdig
+    STY tmp4 : LDX #0
+.ga_td1
+    CMP tmp4 : BCC ga_td2
+    SBC tmp4 : INX : BNE ga_td1
+.ga_td2
+    PHA
+    TXA : ORA tmp3 : BEQ ga_td3                 \ (no leading zero)
+    STA tmp3
+    TXA : ORA #'0' : JSR tchar : INC tcol
+.ga_td3
+    PLA : RTS
+
+\ one character A (32-127; 127 a solid block) at trow, tcol in tclr: the
+\ MOS font, 8 by 8, 4 bytes across in mode 2 (2 pixels a byte)
+tfont = &1078                           \ 8: the character's rows, shifted out 2 bits a byte
+tcell = &0FF8 : tcl = &0FFA : tcr = &0FFB
+.tchar
+    LDY #7
+    CMP #127 : BNE ga_tc0
+    LDA #&FF
+.ga_tcf
+    STA tfont,Y : DEY : BPL ga_tcf
+    JMP ga_tc0b
+.ga_tc0
+    \ the font rows: &C000 + (A - 32) * 8
+    SEC : SBC #32 : STA src : LDA #0 : STA src+1
+    ASL src : ROL src+1 : ASL src : ROL src+1 : ASL src : ROL src+1
+    LDA src+1 : CLC : ADC #&C0 : STA src+1
+.ga_tc0a
+    LDA (src),Y : STA tfont,Y : DEY : BPL ga_tc0a
+.ga_tc0b
+    \ the screen: row (trow + camy) AND 31, column (tcol * 4 + camxl) * 8
+    LDA trow : CLC : ADC camy : AND #31 : TAY
+    LDA tcol : ASL A : ASL A : CLC : ADC camxl : STA scr
+    LDA camxl+1 : ADC #0 : STA scr+1
+    ASL scr : ROL scr+1 : ASL scr : ROL scr+1 : ASL scr : ROL scr+1
+    LDA scr : CLC : ADC mrowl,Y : STA scr
+    LDA scr+1 : ADC mrowh,Y : STA scr+1
+    LDA #4 : STA tcell
+.ga_tc1
+    LDA scr+1 : CMP #&50 : BCC ga_tc2
+    SBC #&50 : STA scr+1
+.ga_tc2
+    LDA scr+1 : PHA : CLC : ADC #&30 : STA scr+1
+    LDX tclr : LDA mleft,X : STA tcl : LDA mright,X : STA tcr
+    LDY #7
+.ga_tc3
+    TYA : TAX
+    LDA #0 : ASL tfont,X : BCC ga_tc4 : ORA tcl
+.ga_tc4
+    ASL tfont,X : BCC ga_tc5 : ORA tcr
+.ga_tc5
+    STA (scr),Y
+    DEY : BPL ga_tc3
+    PLA : STA scr+1
+    LDA scr : CLC : ADC #8 : STA scr : BCC ga_tc6 : INC scr+1
+.ga_tc6
+    DEC tcell : BNE ga_tc1
+    RTS
+
+.dbit EQUB 1, 2, 4
+.dframe
+    LDA vcount
+.ga_df1
+    CMP vcount : BEQ ga_df1
+    RTS
+.ditemname
+    EQUS "EMPTY           "
+    EQUS "BAG OF DRUGS    "
+    EQUS "STOLEN GOODS    "
+    EQUS "CROWBAR         "
+    EQUS "BUS PART        "
+    EQUS "PARCEL          "
+    EQUS "CASH ENVELOPE   "
+    EQUS "FISH CRATE      "
+    EQUS "CAR BATTERY     "
+    EQUS "BUS TYRES       "
+    EQUS "RADIATOR        "
+    EQUS "FUEL CAN        "
+    EQUS "FAN BELT        "
+.mleft  EQUB &00,&02,&08,&0A,&20,&22,&28,&2A,&80,&82,&88,&8A,&A0,&A2,&A8,&AA
+.mright EQUB &00,&01,&04,&05,&10,&11,&14,&15,&40,&41,&44,&45,&50,&51,&54,&55
+.mrowl  EQUB &00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80
+.mrowh  EQUB &00,&02,&05,&07,&0A,&0C,&0F,&11,&14,&16,&19,&1B,&1E,&20,&23,&25,&28,&2A,&2D,&2F,&32,&34,&37,&39,&3C,&3E,&41,&43,&46,&48,&4B,&4D

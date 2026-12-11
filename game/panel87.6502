@@ -1,0 +1,44 @@
+\ panel characters: MOS font or our symbols, in colour pcolr (bank B)
+.panelchar
+    STX pct
+    CMP #128 : BCC pcf
+    SBC #128 : STA xo : LDA #0 : STA xo+1   \ one of our symbols
+    ASL xo : ROL xo+1 : ASL xo : ROL xo+1 : ASL xo : ROL xo+1
+    LDA xo : CLC : ADC #LO(glyphs) : STA xo
+    LDA xo+1 : ADC #HI(glyphs) : STA xo+1
+    JMP pcg
+.pcf
+    SEC : SBC #32 : STA xo
+    LDA #0 : STA xo+1
+    ASL xo : ROL xo+1 : ASL xo : ROL xo+1 : ASL xo : ROL xo+1
+    LDA xo+1 : CLC : ADC #&C0 : STA xo+1    \ glyph at &C000 + (A-32)*8
+.pcg
+    \ the 4 screen bytes a pair of pixels can be, in this colour
+    LDX pcolr
+    LDA pcolr_,X : STA pcb+1
+    LDA pcoll,X : STA pcb+2 : ORA pcb+1 : STA pcb+3
+    LDA #0 : STA pcb
+    STA scr+1
+    LDA pct : ASL A : ROL scr+1 : ASL A : ROL scr+1 : ASL A : ROL scr+1
+    ASL A : ROL scr+1 : ASL A : ROL scr+1
+    CLC : ADC #LO(PANEL) : STA scr
+    LDA scr+1 : ADC #HI(PANEL) : STA scr+1
+    LDA prow : BEQ pc0
+    LDA scr : CLC : ADC #&80 : STA scr        \ second row: +640
+    LDA scr+1 : ADC #2 : STA scr+1
+.pc0
+    LDY #7
+.pc1
+    LDA (xo),Y : STA pct
+    STY pcy
+    AND #3 : TAX : LDA pcb,X
+    PHA : TYA : ORA #24 : TAY : PLA : STA (scr),Y
+    LDA pct : LSR A : LSR A : STA pct : AND #3 : TAX : LDA pcb,X
+    PHA : TYA : EOR #8 : TAY : PLA : STA (scr),Y      \ (24 -> 16)
+    LDA pct : LSR A : LSR A : STA pct : AND #3 : TAX : LDA pcb,X
+    PHA : TYA : EOR #24 : TAY : PLA : STA (scr),Y     \ (16 -> 8)
+    LDA pct : LSR A : LSR A : TAX : LDA pcb,X
+    LDY pcy : STA (scr),Y
+    DEY : BPL pc1
+    RTS
+

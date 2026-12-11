@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sant Antoni 87 map editor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=VT323&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a working tool, calm and exact, with the feel of a 1987 level editor.
+   IDEA: the BBC Micro's MODE 2 screen; the map is the picture, drawn with the game's own tiles.
+   PICTURE: the full town canvas, edge to edge, painted live.
+   COLOUR and TYPE: black ground, the eight MODE 2 colours as accents; VT323 for labels, Inter for text.
+   LAYOUT: tool column left, map right; stacked below 760px. */
+:root{color-scheme:dark;--bg:#0b0b0b;--panel:#161616;--line:#2c2c2c;--ink:#f2f2f2;--dim:#9a9a9a;--acc:#ffff00;--cy:#00ffff}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.px{font-family:VT323,monospace;font-weight:400}
+button,select,input,textarea{font:inherit;color:inherit}
+button{background:#222;border:1px solid var(--line);border-radius:6px;padding:8px 12px;min-height:40px;cursor:pointer}
+button:hover{border-color:#555}button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+button.on{background:#3a3a00;border-color:var(--acc);color:var(--acc)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<style>
+header{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;padding:10px 16px;border-bottom:1px solid var(--line)}
+header h1{margin:0;font-size:36px;line-height:1;color:var(--acc)}header p{margin:0;color:var(--dim);font-size:14px}
+.app{display:grid;grid-template-columns:270px minmax(0,1fr);height:calc(100vh - 60px);min-height:520px}
+.tools{border-right:1px solid var(--line);background:var(--panel);overflow-y:auto;padding:12px}
+.tools h2{font-size:22px;margin:12px 0 6px;color:var(--cy)}.tools h2:first-child{margin-top:0}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+.pal{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.pal button{display:flex;align-items:center;gap:8px;padding:5px 7px;text-align:left;font-size:13px;line-height:1.15;min-height:40px}
+.pal canvas{width:26px;height:26px;flex:none;image-rendering:pixelated;border:1px solid #333}
+.mapw{position:relative;overflow:hidden;background:#000;touch-action:none}
+.mapw canvas{position:absolute;inset:0;width:100%;height:100%;image-rendering:pixelated;cursor:crosshair}
+.status{position:absolute;left:8px;bottom:8px;background:#000c;border:1px solid var(--line);border-radius:6px;padding:4px 10px;font-family:VT323,monospace;font-size:20px;pointer-events:none}
+.zoom{position:absolute;right:8px;top:8px;display:flex;gap:6px}
+.lbl{display:none;margin-top:8px;gap:6px}.lbl.on{display:flex;flex-wrap:wrap}
+.lbl input{flex:1 1 140px;background:#000;border:1px solid var(--line);border-radius:6px;padding:8px;font-size:16px}
+label.chk{display:flex;gap:8px;align-items:center;font-size:14px;min-height:32px}
+.hint{color:var(--dim);font-size:13px;margin:6px 0 0}
+@media(max-width:760px){.app{grid-template-columns:1fr;height:auto}.mapw{height:62vh;order:-1}.tools{border-right:0;border-top:1px solid var(--line)}}
+</style>
+<header><h1>SANT ANTONI 87 · MAP EDITOR</h1><p>The designed town on the game's grid: 105 × 189 squares (with the north: Cala Salada, Pepe's finca, Cala Gracio), a block every 7. One game screen is about 20 × 15. Paint over it to change it.</p></header>
+<div class="app">
+<aside class="tools">
+  <h2>Tool</h2>
+  <div class="row" id="toolrow"></div>
+  <div class="row" style="margin-top:6px"><span class="px" style="font-size:20px;align-self:center">Brush</span><span id="sizerow" class="row"></span></div>
+  <div class="lbl" id="lblbox"><input id="lblname" maxlength="24" placeholder="Name, e.g. Mercadona"><button id="lblsave">Save</button><button id="lbldel">Delete</button></div>
+  <div id="palette"></div>
+  <h2>View</h2>
+  <label class="chk"><input type="checkbox" id="vmark" checked> Show job places</label>
+  <label class="chk"><input type="checkbox" id="vgame" checked> Game tiles (off: plan colours)</label>
+  <label class="chk"><input type="checkbox" id="vedit" checked> Outline my edits</label>
+  <label class="chk"><input type="checkbox" id="vscr"> Show a game screen at the cursor</label>
+  <div class="row" style="margin-top:6px"><button id="undo">Undo</button><button id="redo">Redo</button><button id="clear">Clear all…</button></div>
+  <h2>Send to Claude</h2>
+  <div class="row"><button id="copy">Copy edits</button><button id="load">Load pasted</button></div>
+  <textarea id="out" rows="6" spellcheck="false" style="width:100%;margin-top:6px;background:#000;border:1px solid var(--line);border-radius:6px;padding:8px;font:13px/1.35 ui-monospace,monospace" placeholder="Your edits appear here. Copy them and paste into the chat."></textarea>
+  <p class="hint" id="count">No edits yet.</p>
+  <p class="hint">Drag to paint; right-drag, middle-drag or hold Space to move the map; wheel or pinch to zoom. Ctrl+Z undoes. Edits are kept in this browser between visits (same device and browser). Paste a copy to me now and then: I keep each one safe and build it into the next test, and Load pasted brings it back on any device.</p>
+</aside>
+<div class="mapw" id="mapw"><canvas id="cv"></canvas>
+  <div class="zoom"><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zfit">Fit</button></div>
+  <div class="status" id="st">Loading the map…</div></div>
+</div>
+<style>.notes{max-width:900px}.notes h2{font-size:28px;color:var(--acc);margin:0 0 6px}.notes li{margin:4px 0}.notes p{margin:6px 0}</style>
+<section class="band notes" style="padding:20px 16px 40px">
+<h2>What each brush does in the game</h2>
+<ul>
+<li><b>Road</b> and <b>Track</b> are drivable; a track is the dusty red-rutted dirt road.</li>
+<li><b>One-way</b> looks like a road in the game for now. Its direction is kept for when traffic arrives, so cars will only drive it the way the arrow points.</li>
+<li><b>Pedestrian area</b>, <b>Pavement</b> and <b>Quay</b> are paved. You can mount them in a car, as in GTA; the difference is kept so walkers prefer them later.</li>
+<li><b>Palm tree</b> is a new tile: a palm on paving. Walkable, but it stops a car.</li>
+<li><b>Lighthouse</b> is a new tile: the white harbour light with red bands. Solid.</li>
+<li><b>Shop front</b> is a new tile: glass front, striped awning and a sign. Paint it along the street side of a building and leave the rest as Building, so a supermarket reads as one block with a frontage.</li>
+<li><b>Name a place</b> with the Label tool (Lidl, Mercadona, the Egg, Café del Mar…). Names travel with your edits and become the places jobs send you to.</li>
+<li><b>Restricted area</b> marks tiles (shown hatched pink) that stay closed until later in the game or a mission opens them. It doesn't change the tile itself, so paint the ground as usual. <b>Open to all</b> removes the mark.</li>
+<li><b>Restore design</b> puts a tile back to the designed map.</li>
+</ul>
+</section>
+<script>
+{
+const PAL={'.':'#000','k':'#000',r:'#f00',g:'#0f0',y:'#ff0',b:'#00f',m:'#f0f',c:'#0ff',w:'#fff'};
+const CL=['sea','sand','road','lane','track','bldg','town','field','wood','rock','quay','water','path','palm','light','shop','oneN','oneE','oneS','oneW','police','hosp','rv0','rv1','rh0','rh1','almond','olive0','olive1','olive2','olive3','wsroof','wsdoor'];
+const PALM=["..g..g..",".ggggg.g","gggggggg","g.gyggg.",".g.y.g.g","g..y..g.","...y....","w..y.w..","...y....","..y.....","..y...w.","..y.....","w.y.w...","..y.....","..rr..w.","........"];
+const LIGHT=["...yy...","..yyyy..","..wwww..","..wwww..","..rrrr..","..wwww..","..wwww..",".rrrrrr.",".wwwwww.",".wwwwww.",".rrrrrr.",".wwwwww.","wwwwwwww","w.w..w.w","........","........"];
+const SHOP=["wwwwwwww","ww.wwwww","wwwww.ww","wwwwwwww","bbbbbbbb","byybyyyb","bbbbbbbb","rwrwrwrw","wrwrwrwr","........","cccccccc","c..cc..c","c..cc..c","c..cc..c","cccc.ccc","cccc.ccc"];
+const ITEMS=[
+ ['Roads',[['road','Road','road'],['oneN','One-way ↑','road'],['oneE','One-way →','road'],['oneS','One-way ↓','road'],['oneW','One-way ←','road'],['track','Track','track']]],
+ ['Paving',[['path','Pedestrian area','pave'],['town','Pavement','pave'],['quay','Quay','pave']]],
+ ['Land',[['bldg','Building','bldg'],['sand','Sand','sand'],['field','Field','field'],['wood','Trees','wood'],['rock','Rock','rock'],['sea','Sea','sea']]],
+ ['Country',[['almond','Almond tree','almond'],['olive','Big olive tree (2×2)','olive0'],['wsroof','Workshop roof','wsroof'],['wsdoor','Workshop doors','wsdoor']]],
+ ['Cars',[['wreck','Broken car',''],['nowreck','Remove broken car','']]],
+ ['Landmarks',[['palm','Palm tree','PALM'],['light','Lighthouse','LIGHT'],['shop','Shop front','SHOP']]],
+ ['Access',[['zone','Restricted area',''],['unzone','Open to all','']]],
+ ['',[['erase','Restore design','']]]];
+const NAME={};const ART={};for(const[,l]of ITEMS)for(const[id,n,a]of l){NAME[id]=n;ART[id]=a}
+Object.assign(ART,{olive0:'olive0',olive1:'olive1',olive2:'olive2',olive3:'olive3',lane:'road',water:'sea',police:'police',hosp:'hosp',rv0:'rv0',rv1:'rv1',rh0:'rh0',rh1:'rh1',phone:'phone',garage:'garage',atm:'atm',lockdoor:'lockdoor',crusher:'crusher'});Object.assign(NAME,{olive0:'Big olive tree',olive1:'Big olive tree',olive2:'Big olive tree',olive3:'Big olive tree',lane:'Road (lane)',water:'Pool',police:'Police station',hosp:'Health centre',rv0:'Road',rv1:'Road',rh0:'Road',rh1:'Road',phone:'Phone box',garage:'Garage',atm:'Cash machine',lockdoor:'Lock-up',crusher:'Crusher'});
+const PLAN={almond:'#e070d0',olive0:'#2e8a5a',olive1:'#2e8a5a',olive2:'#2e8a5a',olive3:'#2e8a5a',wsroof:'#9fd8e0',wsdoor:'#d8d8d8',sea:'#1d3fa8',sand:'#e8d060',road:'#3a3a3a',lane:'#4a4a4a',track:'#b0804c',bldg:'#ededed',town:'#9a9a9a',field:'#4e9a3c',wood:'#1f6a2a',rock:'#a83c2c',quay:'#7c8ea0',water:'#3f7fe0',path:'#cfa6cf',palm:'#2fd05a',light:'#ff4040',shop:'#00e0e0',oneN:'#3a3a3a',oneE:'#3a3a3a',oneS:'#3a3a3a',oneW:'#3a3a3a'};
+let MARK=[];
+const $=id=>document.getElementById(id);
+const cv=$('cv'),cx=cv.getContext('2d'),wrap=$('mapw');
+let cars=new Set(),cars0=new Set();
+let W=0,H=0,base,art={},edits=new Map(),zones=new Set(),labels=[],undo=[],redo=[];
+let Z=6,ox=0,oy=0,tool='paint',cur='road',size=1,hover=null,drag=null,space=false,selLbl=-1,pend=null;
+const ptrs=new Map();let pinch=null;
+const cache={};
+function artOf(code){const a=ART[code];return a==='PALM'?PALM:a==='LIGHT'?LIGHT:a==='SHOP'?SHOP:art[a]}
+function tileImg(code,z){const k=code+'|'+z+'|'+$('vgame').checked;if(cache[k])return cache[k];
+ const c=document.createElement('canvas');c.width=c.height=z;const g=c.getContext('2d');
+ if($('vgame').checked){const rows=artOf(code);const pw=z/8,ph=z/16;
+  for(let r=0;r<16;r++)for(let q=0;q<8;q++){g.fillStyle=PAL[rows[r][q]]||'#000';g.fillRect(Math.floor(q*pw),Math.floor(r*ph),Math.ceil(pw),Math.ceil(ph))}}
+ else{g.fillStyle=PLAN[code]||'#000';g.fillRect(0,0,z,z)}
+ if(code.startsWith('one'))arrow(g,0,0,z,code[3]);
+ return cache[k]=c}
+function arrow(g,x,y,z,d){g.save();g.translate(x+z/2,y+z/2);g.rotate({N:0,E:Math.PI/2,S:Math.PI,W:-Math.PI/2}[d]);
+ g.fillStyle='#ffff00';const s=z*0.36;g.beginPath();g.moveTo(0,-s);g.lineTo(s*.8,s*.1);g.lineTo(s*.28,s*.1);g.lineTo(s*.28,s);g.lineTo(-s*.28,s);g.lineTo(-s*.28,s*.1);g.lineTo(-s*.8,s*.1);g.closePath();g.fill();g.restore()}
+let OVER=new Map();const eff=i=>edits.get(i)??OVER.get(i)??CL[base[i]];
+function resize(){const r=wrap.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d);cx.setTransform(d,0,0,d,0,0);draw()}
+function fit(){const r=wrap.getBoundingClientRect();Z=Math.max(2,Math.floor(Math.min(r.width/W,r.height/H)));ox=(r.width-W*Z)/2;oy=(r.height-H*Z)/2;draw()}
+let raf=0;function draw(){if(!raf)raf=requestAnimationFrame(paint)}
+function paint(){raf=0;if(!W)return;const r=wrap.getBoundingClientRect();cx.imageSmoothingEnabled=false;
+ cx.fillStyle='#000';cx.fillRect(0,0,r.width,r.height);
+ const x0=Math.max(0,Math.floor(-ox/Z)),y0=Math.max(0,Math.floor(-oy/Z)),x1=Math.min(W,Math.ceil((r.width-ox)/Z)),y1=Math.min(H,Math.ceil((r.height-oy)/Z));
+ for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)cx.drawImage(tileImg(eff(y*W+x),Z),ox+x*Z,oy+y*Z);
+ if(Z>=12){cx.strokeStyle='#ffffff14';cx.lineWidth=1;cx.beginPath();for(let x=x0;x<=x1;x++){cx.moveTo(ox+x*Z+.5,oy+y0*Z);cx.lineTo(ox+x*Z+.5,oy+y1*Z)}for(let y=y0;y<=y1;y++){cx.moveTo(ox+x0*Z,oy+y*Z+.5);cx.lineTo(ox+x1*Z,oy+y*Z+.5)}cx.stroke()}
+ cx.lineWidth=1;for(const i of zones){const x=i%W,y=(i-x)/W;if(x>=x0&&x<x1&&y>=y0&&y<y1){cx.fillStyle='#ff00ff55';cx.fillRect(ox+x*Z,oy+y*Z,Z,Z);cx.strokeStyle='#ff00ff';cx.beginPath();cx.moveTo(ox+x*Z,oy+y*Z+Z);cx.lineTo(ox+x*Z+Z,oy+y*Z);cx.stroke()}}
+ for(const i of cars){const x=i%W,y=(i-x)/W;if(x<x0||x>=x1||y<y0||y>=y1)continue;const px=ox+x*Z,py=oy+y*Z;cx.fillStyle='#000';cx.fillRect(px+Z*.18,py+Z*.06,Z*.64,Z*.88);cx.fillStyle='#b8502c';cx.fillRect(px+Z*.24,py+Z*.12,Z*.52,Z*.76);cx.fillStyle='#4a2a1a';cx.fillRect(px+Z*.3,py+Z*.3,Z*.4,Z*.2);cx.fillRect(px+Z*.34,py+Z*.62,Z*.3,Z*.14);if(!cars0.has(i)){cx.strokeStyle='#00ffff';cx.lineWidth=1.5;cx.strokeRect(px+1,py+1,Z-2,Z-2)}}
+ for(const i of cars0)if(!cars.has(i)){const x=i%W,y=(i-x)/W;if(x<x0||x>=x1||y<y0||y>=y1)continue;cx.strokeStyle='#ff4040';cx.lineWidth=2;cx.beginPath();cx.moveTo(ox+x*Z+3,oy+y*Z+3);cx.lineTo(ox+x*Z+Z-3,oy+y*Z+Z-3);cx.moveTo(ox+x*Z+Z-3,oy+y*Z+3);cx.lineTo(ox+x*Z+3,oy+y*Z+Z-3);cx.stroke()}
+ if($('vedit').checked){cx.strokeStyle='#ffff00';cx.lineWidth=1;for(const i of edits.keys()){const x=i%W,y=(i-x)/W;if(x>=x0&&x<x1&&y>=y0&&y<y1)cx.strokeRect(ox+x*Z+.5,oy+y*Z+.5,Z-1,Z-1)}}
+ if(drag&&drag.rect&&drag.b){const[a,b]=[drag.a,drag.b];cx.strokeStyle='#00ffff';cx.lineWidth=2;cx.strokeRect(ox+Math.min(a[0],b[0])*Z,oy+Math.min(a[1],b[1])*Z,(Math.abs(a[0]-b[0])+1)*Z,(Math.abs(a[1]-b[1])+1)*Z)}
+ if(hover){const s=tool==='paint'||tool==='rect'?size:1,o=Math.floor((s-1)/2);cx.strokeStyle='#fff';cx.lineWidth=1.5;cx.strokeRect(ox+(hover[0]-o)*Z,oy+(hover[1]-o)*Z,s*Z,s*Z);
+  if($('vscr').checked){cx.strokeStyle='#ff00ff';cx.setLineDash([6,4]);cx.strokeRect(ox+(hover[0]-10)*Z,oy+(hover[1]-7)*Z,20*Z,15*Z);cx.setLineDash([])}}
+ cx.font='18px VT323, monospace';cx.textBaseline='bottom';
+ const tag=(x,y,t,col)=>{const px=ox+x*Z+Z/2,py=oy+y*Z;cx.fillStyle=col;cx.beginPath();cx.arc(px,py+Z/2,Math.max(3,Z/4),0,7);cx.fill();const w=cx.measureText(t).width+8;cx.fillStyle='#000d';cx.fillRect(px-w/2,py-20,w,19);cx.fillStyle=col;cx.textAlign='center';cx.fillText(t,px,py-2)};
+ if($('vmark').checked)for(const[x,y,t]of MARK)tag(x,y,t,'#00ffff');labels.forEach((l,k)=>tag(l.x,l.y,l.n,k===selLbl?'#ffffff':'#ffff00'));if(pend)tag(pend[0],pend[1],'?','#fff')}
+function at(e){const r=cv.getBoundingClientRect();return[Math.floor((e.clientX-r.left-ox)/Z),Math.floor((e.clientY-r.top-oy)/Z)]}
+const inMap=([x,y])=>x>=0&&y>=0&&x<W&&y<H;
+function setT(i,code,st){if(code==='wreck'||code==='nowreck'){const k=-(W*H+i+1),o=cars.has(i)||undefined,n=code==='wreck'||undefined;if(o===n)return;if(!st.has(k))st.set(k,o);n?cars.add(i):cars.delete(i);return}
+ if(code==='olive'){const x=i%W,y=(i-x)/W;if(x+1>=W||y+1>=H)return;[0,1,W,W+1].forEach((d,k)=>setT(i+d,'olive'+k,st));return}
+ if(code==='zone'||code==='unzone'){const k=-(i+1),o=zones.has(i)||undefined,n=code==='zone'||undefined;if(o===n)return;if(!st.has(k))st.set(k,o);n?zones.add(i):zones.delete(i);return}
+ const old=edits.get(i);let nw=code==='erase'||code===CL[base[i]]?undefined:code;if(old===nw)return;if(!st.has(i))st.set(i,old);if(nw===undefined)edits.delete(i);else edits.set(i,nw)}
+function stamp([x,y],st){if(cur==='olive'||cur==='wreck'||cur==='nowreck'){if(inMap([x,y]))setT(y*W+x,cur,st);return}const o=Math.floor((size-1)/2);for(let dy=0;dy<size;dy++)for(let dx=0;dx<size;dx++){const p=[x-o+dx,y-o+dy];if(inMap(p))setT(p[1]*W+p[0],cur,st)}}
+function line(a,b,st){let[x,y]=a;const[x2,y2]=b,dx=Math.abs(x2-x),dy=-Math.abs(y2-y),sx=x<x2?1:-1,sy=y<y2?1:-1;let e=dx+dy;for(;;){stamp([x,y],st);if(x===x2&&y===y2)break;const e2=2*e;if(e2>=dy){e+=dy;x+=sx}if(e2<=dx){e+=dx;y+=sy}}}
+function commit(st){if(st.size){undo.push({t:st});redo=[];if(undo.length>200)undo.shift();changed()}}
+function swap(from,to){const u=from.pop();if(!u)return;if(u.t){const back=new Map();for(const[i,v]of u.t){if(i<0){const j=-i-1;if(j>=W*H){const c=j-W*H;back.set(i,cars.has(c)||undefined);v?cars.add(c):cars.delete(c);continue}back.set(i,zones.has(j)||undefined);v?zones.add(j):zones.delete(j);continue}back.set(i,edits.get(i));if(v===undefined)edits.delete(i);else edits.set(i,v)}to.push({t:back})}else{const back={l:labels.slice()};labels=u.l;to.push(back)}selLbl=-1;showLbl();changed()}
+function lblSnap(){undo.push({l:labels.map(o=>({...o}))});redo=[]}
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('pointerdown',e=>{cv.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+ if(ptrs.size===2){if(drag&&drag.st)commit(drag.st);drag=null;const[a,b]=[...ptrs.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),m:[(a[0]+b[0])/2,(a[1]+b[1])/2],Z,ox,oy};return}
+ const p=at(e);if(e.button===1||e.button===2||space||tool==='pan'){drag={pan:true,sx:e.clientX,sy:e.clientY,ox,oy};return}
+ if(!inMap(p))return;
+ if(tool==='pick'){if(cur==='zone'||cur==='unzone')return;cur=eff(p[1]*W+p[0]);if(cur==='lane')cur='road';if(cur==='water')cur='sea';setTool('paint');buildPal();return}
+ if(tool==='label'){const k=labels.findIndex(l=>Math.abs(l.x-p[0])<=1&&Math.abs(l.y-p[1])<=1);selLbl=k;pend=k<0?p:null;showLbl();draw();return}
+ if(tool==='rect'){drag={rect:true,a:p,b:p};draw();return}
+ drag={st:new Map(),last:p};stamp(p,drag.st);draw()});
+cv.addEventListener('pointermove',e=>{if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,[e.clientX,e.clientY]);
+ if(pinch&&ptrs.size===2){const[a,b]=[...ptrs.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),m=[(a[0]+b[0])/2,(a[1]+b[1])/2],r=cv.getBoundingClientRect();
+  const nz=Math.min(48,Math.max(2,Math.round(pinch.Z*d/pinch.d)));const wx=(pinch.m[0]-r.left-pinch.ox)/pinch.Z,wy=(pinch.m[1]-r.top-pinch.oy)/pinch.Z;Z=nz;ox=m[0]-r.left-wx*Z;oy=m[1]-r.top-wy*Z;draw();return}
+ const p=at(e);hover=inMap(p)?p:null;status(p);
+ if(drag&&drag.pan){ox=drag.ox+e.clientX-drag.sx;oy=drag.oy+e.clientY-drag.sy}
+ else if(drag&&drag.rect){if(inMap(p))drag.b=p}
+ else if(drag&&drag.st&&inMap(p)){line(drag.last,p,drag.st);drag.last=p}
+ draw()});
+function up(e){ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(!drag)return;
+ if(drag.rect){const[a,b]=[drag.a,drag.b],st=new Map();for(let y=Math.min(a[1],b[1]);y<=Math.max(a[1],b[1]);y++)for(let x=Math.min(a[0],b[0]);x<=Math.max(a[0],b[0]);x++)if(cur!=='olive'||((x-Math.min(a[0],b[0]))%2===0&&(y-Math.min(a[1],b[1]))%2===0))setT(y*W+x,cur,st);commit(st)}
+ else if(drag.st)commit(drag.st);drag=null;draw()}
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);cv.addEventListener('pointerleave',()=>{hover=null;draw()});
+function zoomAt(f,mx,my){const r=cv.getBoundingClientRect();mx??=r.width/2;my??=r.height/2;const nz=Math.min(48,Math.max(2,Math.round(Z*f)||Z+(f>1?1:-1)));const wx=(mx-ox)/Z,wy=(my-oy)/Z;Z=nz;ox=mx-wx*Z;oy=my-wy*Z;draw()}
+cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect();zoomAt(e.deltaY<0?1.25:0.8,e.clientX-r.left,e.clientY-r.top)},{passive:false});
+$('zin').onclick=()=>zoomAt(1.4);$('zout').onclick=()=>zoomAt(0.7);$('zfit').onclick=fit;
+function status(p){if(!inMap(p)){$('st').textContent='x –  y –';return}const i=p[1]*W+p[0],e=edits.get(i);$('st').textContent=`x ${p[0]}  y ${p[1]}  ·  ${NAME[CL[base[i]]]} (design)`+(e?`  →  ${NAME[e]}`:'')+(zones.has(i)?'  ·  restricted':'')}
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')return;if(e.code==='Space'){space=true;e.preventDefault()}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();e.shiftKey?swap(redo,undo):swap(undo,redo)}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();swap(redo,undo)}});
+addEventListener('keyup',e=>{if(e.code==='Space')space=false});
+$('undo').onclick=()=>swap(undo,redo);$('redo').onclick=()=>swap(redo,undo);
+const TOOLS=[['paint','Paint'],['rect','Rectangle'],['pick','Pick'],['label','Label'],['pan','Move']];
+function setTool(t){tool=t;$('toolrow').innerHTML=TOOLS.map(([k,n])=>`<button data-t="${k}" class="${k===tool?'on':''}">${n}</button>`).join('');if(t!=='label'){selLbl=-1;pend=null}showLbl();draw()}
+$('toolrow').onclick=e=>{const b=e.target.closest('button');if(b)setTool(b.dataset.t)};
+function sizes(){$('sizerow').innerHTML=[1,2,3].map(s=>`<button data-s="${s}" class="${s===size?'on':''}">${s}×${s}</button>`).join('')}
+$('sizerow').onclick=e=>{const b=e.target.closest('button');if(b){size=+b.dataset.s;sizes()}};
+function buildPal(){const el=$('palette');el.innerHTML=ITEMS.map(([g,l])=>(g?`<h2>${g}</h2>`:'<div style="height:10px"></div>')+'<div class="pal">'+l.map(([id,n])=>`<button data-c="${id}" class="${id===cur?'on':''}" title="${n}"><canvas data-sw="${id}" width="16" height="16"></canvas><span>${n}</span></button>`).join('')+'</div>').join('');
+ for(const c of el.querySelectorAll('canvas')){const id=c.dataset.sw,g=c.getContext('2d');if(id==='zone'||id==='unzone'){g.fillStyle=id==='zone'?'#ff00ff':'#333';g.fillRect(0,0,16,16);g.strokeStyle='#000';g.lineWidth=2;g.beginPath();for(let k=-16;k<16;k+=5){g.moveTo(k,16);g.lineTo(k+16,0)}g.stroke();continue}
+  if(id==='wreck'||id==='nowreck'){g.fillStyle='#000';g.fillRect(4,1,8,14);g.fillStyle='#b8502c';g.fillRect(5,2,6,12);g.fillStyle='#4a2a1a';g.fillRect(6,5,4,3);if(id==='nowreck'){g.strokeStyle='#ff4040';g.lineWidth=2;g.beginPath();g.moveTo(1,1);g.lineTo(15,15);g.moveTo(15,1);g.lineTo(1,15);g.stroke()}continue}
+  if(id==='erase'){g.strokeStyle='#f0f';g.lineWidth=2;g.beginPath();g.moveTo(2,2);g.lineTo(14,14);g.moveTo(14,2);g.lineTo(2,14);g.stroke();continue}
+  const rows=artOf(id);for(let r=0;r<16;r++)for(let q=0;q<8;q++){g.fillStyle=PAL[rows[r][q]];g.fillRect(q*2,r,2,1)}if(id.startsWith('one'))arrow(g,0,0,16,id[3])}}
+$('palette').onclick=e=>{const b=e.target.closest('button');if(!b)return;cur=b.dataset.c;if(tool==='pick'||tool==='label'||tool==='pan')setTool('paint');buildPal()};
+function showLbl(){const on=tool==='label'&&(selLbl>=0||pend);$('lblbox').classList.toggle('on',!!on);if(on){$('lblname').value=selLbl>=0?labels[selLbl].n:'';$('lbldel').style.display=selLbl>=0?'':'none';setTimeout(()=>$('lblname').focus(),0)}}
+function saveLbl(){const n=$('lblname').value.trim();if(!n)return;lblSnap();if(selLbl>=0)labels[selLbl].n=n;else if(pend){labels.push({x:pend[0],y:pend[1],n});selLbl=labels.length-1}pend=null;showLbl();changed()}
+$('lblsave').onclick=saveLbl;$('lblname').onkeydown=e=>{if(e.key==='Enter')saveLbl()};
+$('lbldel').onclick=()=>{if(selLbl<0)return;lblSnap();labels.splice(selLbl,1);selLbl=-1;showLbl();changed()};
+let clearArm=0;$('clear').onclick=()=>{if(Date.now()-clearArm>3000){clearArm=Date.now();$('clear').textContent='Tap again to clear';setTimeout(()=>$('clear').textContent='Clear all…',3000);return}
+ const st=new Map(edits);for(const j of zones)st.set(-(j+1),true);undo.push({t:st});lblSnap();edits=new Map();zones=new Set();labels=[];clearArm=0;$('clear').textContent='Clear all…';changed()};
+function exportText(){const L=['SA87EDITS 1  '+W+'x'+H];
+ for(let y=0;y<H;y++){let x=0;while(x<W){const c=edits.get(y*W+x);if(!c){x++;continue}let n=1;while(x+n<W&&edits.get(y*W+x+n)===c)n++;L.push(`R ${y} ${x} ${n} ${c}`);x+=n}}
+ for(let y=0;y<H;y++){let x=0;while(x<W){if(!zones.has(y*W+x)){x++;continue}let n=1;while(x+n<W&&zones.has(y*W+x+n))n++;L.push(`Z ${y} ${x} ${n}`);x+=n}}
+ for(const i of cars)if(!cars0.has(i))L.push(`C ${i%W} ${(i-i%W)/W}`);
+ for(const i of cars0)if(!cars.has(i))L.push(`X ${i%W} ${(i-i%W)/W}`);
+ for(const l of labels)L.push(`L ${l.x} ${l.y} ${l.n.replace(/\s+/g,' ')}`);return L.join('\n')}
+function importText(t){const ne=new Map(),nl=[],nz=new Set(),nc=new Set(cars0);if(!/^SA87EDITS/.test(t.trim()))return false;
+ for(const ln of t.split(/\r?\n/)){const p=ln.trim().split(' ');if(p[0]==='R'&&p.length>=5&&NAME[p[4]]){const y=+p[1],x=+p[2],n=+p[3];for(let k=0;k<n;k++)if(x+k<W&&y<H)ne.set(y*W+x+k,p[4])}
+  else if(p[0]==='Z'&&p.length>=4){const y=+p[1],x=+p[2],n=+p[3];for(let k=0;k<n;k++)if(x+k<W&&y<H)nz.add(y*W+x+k)}
+  else if(p[0]==='L'&&p.length>=4)nl.push({x:+p[1],y:+p[2],n:p.slice(3).join(' ')})
+  else if((p[0]==='C'||p[0]==='X')&&p.length>=3){const x=+p[1],y=+p[2];if(x<W&&y<H)p[0]==='C'?nc.add(y*W+x):nc.delete(y*W+x)}}
+ edits=ne;labels=nl;zones=nz;cars=nc;return true}
+function changed(){const t=exportText();$('out').value=t;const n=edits.size;const nc=[...cars].filter(i=>!cars0.has(i)).length+[...cars0].filter(i=>!cars.has(i)).length;$('count').textContent=n||labels.length||zones.size||nc?`${n} tile${n===1?'':'s'} edited, ${nc} broken car${nc===1?'':'s'} added or taken away, ${zones.size} restricted, ${labels.length} place name${labels.length===1?'':'s'}.`:'No edits yet.';try{localStorage.setItem('sa87n2-edits',t)}catch(e){}draw()}
+$('copy').onclick=async()=>{const t=$('out').value;try{await navigator.clipboard.writeText(t);$('copy').textContent='Copied ✓'}catch(e){$('out').select();$('copy').textContent='Selected: press Ctrl+C'}setTimeout(()=>$('copy').textContent='Copy edits',2500)};
+$('load').onclick=()=>{const st=new Map(edits);for(const j of zones)st.set(-(j+1),true);if(importText($('out').value)){undo.push({t:st});changed();$('load').textContent='Loaded ✓'}else $('load').textContent='Not an edit list';setTimeout(()=>$('load').textContent='Load pasted',2500)};
+for(const id of['vgame','vedit','vscr'])$(id).onchange=()=>{buildPal();draw()};
+setTool('paint');sizes();
+let DATA;function setBase(){const s=DATA.map;for(let i=0;i<W*H;i++)base[i]=s.charCodeAt(i)-97}
+$('vmark').onchange=draw;
+fetch('data.json').then(r=>r.json()).then(d=>{DATA=d;W=d.w;H=d.h;art=d.art;base=new Uint8Array(W*H);MARK=d.marks||[];for(const[x,y]of d.wrecks||[])cars0.add(y*W+x);cars=new Set(cars0);for(const[x,y,k]of d.over||[])OVER.set(y*W+x,k);setBase();
+ buildPal();try{const s=localStorage.getItem('sa87n2-edits');importText(s||d.seed||'')}catch(e){importText(d.seed||'')}changed();
+ new ResizeObserver(resize).observe(wrap);resize();
+ const r=wrap.getBoundingClientRect();Z=Math.max(6,Math.floor(Math.min(r.width/60,r.height/45)));ox=r.width/2-45*Z;oy=r.height/2-40*Z;draw();
+ $('st').textContent='The harbour front. Wheel to zoom, right-drag to move.'}).catch(()=>{$('st').textContent='The map data did not load. Reload the page.'});
+}
+</script>
+</body></html>

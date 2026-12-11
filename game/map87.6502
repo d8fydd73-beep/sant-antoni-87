@@ -1,0 +1,209 @@
+\ ===========================================================================
+\ Sant Antoni: the town map (M), bank C.  The game stops while it's up: the
+\ whole map on the playfield, 2 squares to a pixel across and one to a line
+\ down - roads white, the sea blue, green, sand and rock - the places in
+\ cyan, the place to go flashing yellow, you flashing red.  M again to go on
+\ (the caller then draws the view again).
+\ ===========================================================================
+mmy = &043F : mmr = &0440 : mmk = &0441
+mpx = &0447 : mpy = &045D : mpc = &045E
+
+\ (moved here from bank B, which is full: called once a frame from cframe)
+\ how far to the place, in 100s of metres (10 squares), rounded up: columns 9-10
+.distc
+    LDA msgt : BNE dc9
+    LDY navf : BNE dcj                         \ (a job, or the satnav - test 33)
+    LDY story : CPY #2 : BCC dcj               \ (the opening, the first job)
+    LDA #&FE : JMP dc2
+.dcj
+    \ (test 31.4: the true distance - the map's taller than a signed byte)
+    LDA jx : SEC : SBC ptx : BCS P%+6 : EOR #&FF : ADC #1
+    STA tmp
+    LDA jy : SEC : SBC pty : BCS P%+6 : EOR #&FF : ADC #1
+    CLC : ADC tmp
+    BCS dc0
+    ADC #9 : BCC dc1
+.dc0
+    LDA #255
+.dc1
+    LDX #&FF
+.dc1a
+    INX : SEC : SBC #10 : BCS dc1a
+    TXA
+.dc2
+    CMP ldist : BEQ dc9
+    STA ldist
+    LDX #1 : STX prow : LDX #9 : STX pcolx : LDX #COL_WHITE : STX pcolr
+    CMP #&FE : BNE dc3
+    LDA #' ' : JSR bpch : LDA #' ' : JMP bpch
+.dc3
+    LDX #'0'-1
+.dc4
+    INX : SEC : SBC #10 : BCS dc4
+    ADC #10 : PHA
+    TXA : JSR bpch
+    PLA : ORA #'0' : JMP bpch
+.dc9
+    RTS
+
+\ once a frame: M down, the map (the panel says so first; after it, the view's drawn again)
+.mapchk
+    JSR mkeyq : BNE mc9
+    JSR bhush
+    LDX #LO(m_map) : LDY #HI(m_map) : JSR setmsg
+    JSR bhud : JSR bhudflush : JSR bhudflush : JSR bhudflush
+    JSR showmap
+    LDA #1 : STA msgt : LDA #&FF : STA hudf
+    JMP resetview
+.mc9
+    RTS
+.m_map  EQUS "MAP: M TO GO ON     ", 0
+
+.showmap
+    \ the playfield ring cleared
+    LDA #&30 : STA scr+1 : LDA #0 : STA scr : TAY
+.sm0
+    STA (scr),Y : INY : BNE sm0
+    INC scr+1 : LDX scr+1 : CPX #&80 : BNE sm0
+    \ map reads (maprd) come back to this bank, not A
+    LDA bankA : PHA : LDA bankC : STA bankA
+    LDA #0 : STA mmy                         \ mmy: the screen line, from the map's top
+.sm1
+    LDA mmy                                  \ its row of squares, and that row's bank
+    LDX #MAPLN : CPX #2 : BNE sm1a
+    LSR A
+.sm1a
+    LDX #0
+.sm1b
+    CMP #63 : BCC sm1c
+    SBC #63 : INX : BNE sm1b
+.sm1c
+    CLC : ADC #&81 : STA mrd+2
+    LDA mapbk,X : STA maprd+1
+    LDA mmy : LDX #0 : JSR smaddr
+    LDA #0 : STA tmp : LDA #MAPBY : STA tmp2
+.sm2
+    JSR smpix : TAX : LDA mleft,X : STA tmp3
+    JSR smpix : TAX : LDA mright,X : ORA tmp3
+    LDY #0 : STA (scr),Y
+    LDA scr : CLC : ADC #8 : STA scr : BCC sm3
+    INC scr+1 : LDA scr+1 : CMP #&80 : BCC sm3
+    SBC #&50 : STA scr+1
+.sm3
+    DEC tmp2 : BNE sm2
+    INC mmy : LDA mmy : CMP #MAPH*MAPLN : BNE sm1
+    PLA : STA bankA
+    \ the places, cyan
+    LDX #NPLACES-1
+.sm5
+    STX cnt2
+    LDA placex,X : STA mpx : LDA placey,X : STA mpy : LDA #6 : STA mpc
+    JSR smplot
+    LDX cnt2 : DEX : BPL sm5
+    \ the place to go: a flashing yellow cross
+    LDA jstate : BEQ sm6
+    LDA #11 : STA mpc : LDA jx : STA mpx : LDA jy : STA mpy
+    JSR smcross
+.sm6
+    \ you: a flashing red cross
+    LDA #9 : STA mpc : LDA ptx : STA mpx : LDA pty : STA mpy
+    JSR smcross
+    \ wait: M up, M down, M up
+.sw1
+    JSR smframe : JSR mkeyq : BEQ sw1
+.sw2
+    JSR smframe : JSR mkeyq : BNE sw2
+.sw3
+    JSR smframe : JSR mkeyq : BEQ sw3
+    RTS
+
+.smframe
+    LDA vcount
+.smf1
+    CMP vcount : BEQ smf1
+    RTS
+.mkeyq                                \ Z set while M is down
+    LDA #129 : LDX #256-102 : LDY #&FF : JSR &FFF4
+    CPX #&FF : RTS
+
+\ a pixel: square tmp (two squares a pixel: tmp and tmp+1, a road in either wins)
+.smpix
+    JSR smtile
+    LDX #MAPSC : CPX #2 : BNE smp9
+    STA tmp4
+    JSR smtile : CMP #7 : BEQ smp9
+    LDA tmp4
+.smp9
+    RTS
+.smtile
+    LDX tmp : INC tmp
+    CPX #MAPW : BCS smt8
+    JSR maprd : TAY : LDA mcol,Y
+    RTS
+.smt8
+    LDA #4 : RTS
+
+\ screen address of map line A, byte column X -> scr
+.smaddr
+    STX dl
+    CLC : ADC #MAPL0 : PHA : AND #7 : STA dh
+    PLA : LSR A : LSR A : LSR A
+    CLC : ADC camy : AND #31 : TAY
+    LDA dl : CLC : ADC #MAPC0 : ADC camxl : STA src
+    LDA camxl+1 : ADC #0 : STA src+1
+    ASL src : ROL src+1 : ASL src : ROL src+1 : ASL src : ROL src+1
+    LDA src : CLC : ADC mrowl,Y : STA scr
+    LDA src+1 : ADC mrowh,Y : STA scr+1
+    LDA scr : CLC : ADC dh : STA scr : BCC sma0
+    INC scr+1
+.sma0
+    LDA scr+1 : CMP #&50 : BCC sma1
+    SBC #&50
+.sma1
+    CLC : ADC #&30 : STA scr+1
+    RTS
+
+\ a cross of 5 pixels round square mpx, mpy in colour mpc
+.smcross
+    JSR smplot
+    DEC mpy : JSR smplot
+    INC mpy : INC mpy : JSR smplot
+    DEC mpy
+    LDA mpx : SEC : SBC #MAPSC : STA mpx : JSR smplot
+    LDA mpx : CLC : ADC #2*MAPSC : STA mpx
+\ the pixel for square mpx, mpy in colour mpc
+.smplot
+    LDA mpx : CMP #MAPW : BCS spl9
+    LDX #MAPSC : CPX #2 : BNE spl0
+    LSR A
+.spl0
+    STA mmr                                  \ (the pixel across)
+    LDA mpy : CMP #MAPH : BCS spl9
+    LDX #MAPLN : CPX #2 : BNE spl1
+    ASL A
+.spl1
+    STA mmk                                  \ (the screen line)
+    JSR spl3
+    LDX #MAPLN : CPX #2 : BNE spl9
+    INC mmk
+.spl3
+    LDA mmr : LSR A : TAX
+    LDA mmk : JSR smaddr
+    LDY #0 : LDX mpc
+    LDA mmr : AND #1 : BNE spl2
+    LDA (scr),Y : AND #&55 : ORA mleft,X : STA (scr),Y
+    RTS
+.spl2
+    LDA (scr),Y : AND #&AA : ORA mright,X : STA (scr),Y
+.spl9
+    RTS
+
+\ map colours by tile: roads white, pavement and buildings black, green
+\ grass and trees, the sea blue, sand and tracks yellow, rock red
+.mcol
+    EQUB 7,7,7,7,7, 0, 1, 2, 4, 2, 3, 3, 0, 6, 0, 0, 0, 0, 3, 1, 0, 0, 0, 0     \ (red earth, green trees)
+    EQUB 2, 2, 2, 2, 2, 0, 0, 7                      \ (almond, big olive; Pepe's workshop; a finca, white)
+.mleft  EQUB &00,&02,&08,&0A,&20,&22,&28,&2A,&80,&82,&88,&8A,&A0,&A2,&A8,&AA
+.mright EQUB &00,&01,&04,&05,&10,&11,&14,&15,&40,&41,&44,&45,&50,&51,&54,&55
+.mrowl  EQUB &00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80,&00,&80
+.mrowh  EQUB &00,&02,&05,&07,&0A,&0C,&0F,&11,&14,&16,&19,&1B,&1E,&20,&23,&25,&28,&2A,&2D,&2F,&32,&34,&37,&39,&3C,&3E,&41,&43,&46,&48,&4B,&4D

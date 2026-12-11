@@ -1,0 +1,205 @@
+\ ===========================================================================
+\ VICE87 - picking a lock (bank C).  RETURN at a locked car (a job car on a
+\ car-theft or hot-car job, or one of the few locked parked cars) starts it.
+\ The panel's message line becomes the lock: three pins, then a track with a
+\ mark and a marker sweeping along it.  SPACE as the marker passes over the
+\ mark sets a pin; each pin is quicker than the last.  A miss drops the pins;
+\ three misses and the alarm goes (a star) - but the door's open.  Walk away
+\ (or get in another car) and you've given up.
+\ ===========================================================================
+LTRACK = 14          \ cells in the track (panel columns 6-19)
+LTIME = 20           \ seconds to pick a lock
+
+.lockpick
+    LDA safereq : BEQ lkn
+    LDA #0 : STA safereq
+    LDX #&FE : JMP lknew                     \ (a safe, not a car)
+.lkn
+    LDX pickreq : BPL P%+5 : JMP lk1
+    LDA #&FF : STA pickreq
+    CPX lpobj : BNE P%+5 : JMP lk1
+    \ Sant Antoni: the crowbar in your hand - the window's smashed, the door
+    \ open at once, and the police after you for it
+    LDA wield : BEQ lknew
+    LDA #0 : STA OLOCK,X
+    JSR morewanted
+    LDA #NFX_THUD : JSR bnfx
+    LDX #LO(m_smash) : LDY #HI(m_smash) : JMP setmsg
+.lknew
+    \ a new lock: three marks, a slow start
+    STX lpobj
+    LDA #0 : STA lpin : STA lmiss : STA lpos : STA lctr : STA lkey
+    LDA #1 : STA ldir
+    LDA #40 : STA lintro                     \ (a moment of "LOCKED" first)
+    LDY #2
+.lk0
+    JSR rnd : AND #7 : CLC : ADC #3 : STA ltgt,Y   \ (marks in cells 3-10)
+    DEY : BPL lk0
+    \ the clock: a job car uses the job's (run out and the job's lost)
+    LDA #LTIME : STA ltime
+    LDA #0 : STA lsub
+    CPX jcar : BNE lk0a
+    LDA #LTIME : STA jtime
+    LDA #0 : STA jsub
+.lk0a
+    CPX #&FE : BNE lk0c
+    \ the safe: as long as the crew are in there (hwait frames / 25)
+    LDA hwait : STA tmp : LDA hwait+1 : STA tmp2
+    LDY #0
+.lk0d
+    LDA tmp : SEC : SBC #25 : STA tmp : LDA tmp2 : SBC #0 : STA tmp2
+    BCC lk0e : INY : BNE lk0d
+.lk0e
+    CPY #2 : BCS P%+4 : LDY #2
+    STY ltime
+.lk0c
+    LDX #LO(m_locked) : LDY #HI(m_locked)
+    LDA lpobj : CMP #&FE : BNE lk0b
+    LDX #LO(m_safe) : LDY #HI(m_safe)
+.lk0b
+    JSR setmsg
+.lk1
+    LDX lpobj : CPX #&FF : BNE P%+3
+    RTS
+    CPX #&FE : BNE lk1c
+    \ the safe: only while the crew are inside
+    LDA jstate : CMP #7 : BEQ lk1e
+    LDA mstep : CMP #MCBOOKGO : BNE lkq      \ (test 32: the club's ledger, Glory's safe)
+.lk1e
+    JMP lk1d
+.lk1c
+    \ given up?  (walked off, in a car, or the car's gone)
+    LDA mode : BNE lkq
+    LDA OTYPE,X : CMP #OB_CAR : BNE lkq
+    LDA pxh : SEC : SBC OXH,X : JSR absa : CMP #2 : BCS lkq
+    LDA pyh : SEC : SBC OYH,X : JSR absa : CMP #2 : BCS lkq
+.lk1d
+    LDA lintro : BEQ lk2
+    DEC lintro
+    LDA #0 : STA lkey                        \ (SPACE held from before doesn't count)
+    RTS
+.lkq
+    LDA #&FF : STA lpobj
+    CPX #&FE : BEQ lkq1                      \ (the safe: the job has its own message up)
+    LDA #1 : STA msgt
+.lkq1                        \ (the line goes back to normal)
+    LDA #HF_LINE : ORA hudf : STA hudf
+    RTS
+.lk2
+    LDA #50 : STA msgt                       \ (keeps the line ours)
+    \ out of time?  (not a job car: you just give up; the job's clock is the job's)
+    CPX jcar : BEQ lk2b
+    INC lsub : LDA lsub : CMP #25 : BCC lk2b
+    LDA #0 : STA lsub
+    DEC ltime : BNE lk2b
+    CPX #&FE : BNE P%+5 : JMP lksf                      \ (the safe: too slow sets it off)
+    LDA #&FF : STA lpobj
+    LDA #SFX_NO : JSR sfx
+    LDX #LO(m_slow) : LDY #HI(m_slow) : JMP setmsg
+.lk2b
+    \ SPACE, pressed now (not held)
+    LDA keys : AND #32 : TAY
+    EOR lkey : STA tmp3
+    STY lkey
+    LDA tmp3 : BNE P%+5 : JMP lk5                       \ (no change)
+    TYA : BNE P%+5 : JMP lk5                            \ (let go)
+    \ on the mark?
+    LDY lpin
+    LDA lpos : CMP ltgt,Y : BEQ P%+5 : JMP lkmiss
+    LDA #SFX_BEEP : JSR sfx
+    INC lpin : LDA lpin : CMP #3 : BCS P%+5 : JMP lk5
+    \ open
+    LDX lpobj : CPX #&FE : BNE lkoc
+    LDA #1 : STA saferes                     \ the safe's open: a quiet job
+    LDA #&FF : STA lpobj
+    LDA #SFX_JOB : JSR sfx
+    LDX #LO(m_safeok) : LDY #HI(m_safeok) : JMP setmsg
+.lkoc
+    LDA #0 : STA OLOCK,X
+    LDA #&FF : STA lpobj
+    CPX jcar : BNE lkop
+    \ the job car: time enough to deliver it - 20 seconds + 1 for every 2 squares
+    LDY job : LDA jobdrop,Y : TAY
+    LDA OXH,X : SEC : SBC #XMARGIN : SEC : SBC placex,Y : JSR absa : STA tmp
+    LDA OYH,X : SEC : SBC #MARGIN : SEC : SBC placey,Y : JSR absa : CLC : ADC tmp
+    LSR A : CLC : ADC #20 : CMP #100 : BCC P%+4 : LDA #99
+    STA jtime : LDA #0 : STA jsub
+    LDA #HF_TIME : ORA hudf : STA hudf
+.lkop
+    LDA #SFX_JOB : JSR sfx
+    LDX #LO(m_picked) : LDY #HI(m_picked) : JMP setmsg
+.lkmiss
+    LDA #0 : STA lpin
+    LDA #SFX_NO : JSR sfx
+    INC lmiss : LDA lmiss : CMP #3 : BCC lk5
+    \ three misses: the alarm (but you're in)
+    LDX lpobj : CPX #&FE : BNE lkmc
+.lksf
+    LDA #2 : STA saferes                     \ the safe: fumbled - the alarm now
+    LDA #&FF : STA lpobj
+    LDA #SFX_NO : JSR sfx
+    LDX #LO(m_safebad) : LDY #HI(m_safebad) : JMP setmsg
+.lkmc
+    LDA #0 : STA OLOCK,X
+    LDA #&FF : STA lpobj
+    JSR morewanted
+    LDX #LO(m_alarm) : LDY #HI(m_alarm) : JMP setmsg
+.lk5
+    \ the marker: one cell every 4, 3 or 2 frames (by pin), back and forth
+    INC lctr
+    LDY lpin : LDA lctr : CMP lkspd,Y : BCC lk7
+    LDA #0 : STA lctr
+    LDA lpos : CLC : ADC ldir : STA lpos
+    BEQ lk6 : CMP #LTRACK-1 : BNE lk7
+.lk6
+    LDA ldir : EOR #&FE : STA ldir           \ (1 <-> &FF)
+.lk7
+    \ draw it: pins in columns 0-2, the track in 4-19 (panel row 1)
+    LDX #0
+.lk8
+    LDA #GL_BLOCK0 : LDY #COLW
+    CPX lpin : BCS lk9
+    LDA #GL_BLOCK : LDY #COLG
+.lk9
+    STA pwant+20,X : TYA : STA pwcol+20,X
+    INX : CPX #3 : BNE lk8
+    \ the seconds left in columns 3-4
+    LDX lpobj
+    LDA ltime : CPX jcar : BNE lk9a
+    LDA jtime
+.lk9a
+    LDY #'0' - 1
+.lk9b
+    INY : SEC : SBC #10 : BCS lk9b
+    ADC #'0' + 10 : STA pwant+24
+    STY pwant+23
+    LDA #COLY : STA pwcol+23 : STA pwcol+24
+    LDA #' ' : STA pwant+25
+    LDY lpin : LDA ltgt,Y : STA tmp4
+    LDX #0
+.lk10
+    LDA #'-' : LDY #COLC
+    CPX tmp4 : BNE lk11
+    LDA #GL_BLOCK0 : LDY #COLY               \ (the mark)
+.lk11
+    CPX lpos : BNE lk12
+    LDA #GL_BLOCK : LDY #COLW                \ (the marker; green on the mark)
+    CPX tmp4 : BNE lk12
+    LDY #COLG
+.lk12
+    STA pwant+26,X : TYA : STA pwcol+26,X
+    INX : CPX #LTRACK : BNE lk10
+    RTS
+.lkspd EQUB 5, 4, 3                        \ (frames a step: a touch slower than 0.16)
+
+COLY = 0 : COLC = 2 : COLW = 3 : COLG = 4     \ (the panel's colours)
+
+.m_locked  EQUS "LOCKED: SPACE PICKS ", 0
+.m_picked  EQUS "UNLOCKED: GET IN!   ", 0
+.m_alarm   EQUS "ALARM! SMASHED IT   ", 0
+.m_slow    EQUS "TOO SLOW: TRY AGAIN ", 0
+.m_safe    EQUS "SAFE: SPACE CRACKS  ", 0
+.m_safeok  EQUS "SAFE OPEN! QUIET JOB", 0
+.m_safebad EQUS "FUMBLED IT: ALARM!  ", 0
+
+.m_smash EQUS "SMASHED IT: GET IN! ", 0

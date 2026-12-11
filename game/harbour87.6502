@@ -1,0 +1,350 @@
+\ ===========================================================================
+\ Sant Antoni '87, bank D: the harbour family's own missions (Tio Vicent and
+\ Neus).  When their trust is high enough (hctrust), walking up to Neus at
+\ the end of the pier gives the next one instead of a boat run:
+\  1 FRESH FISH: a crate off Tio Vicent's quay, to the Mercat before it goes
+\    off - and don't bruise it (no knocks on the way)
+\  2 NIGHT LANDING: a boat's in at Cala Gracio, up the west coast; the
+\    packages to Mariano's bar, past the patrols (they saw it come in)
+\  3 THE CUSTOMS MAN: a Guardia Civil man asking questions at the ferry -
+\    take his car and lose it in the crusher
+\  4 THE BOAT: the marina gate's open - a boat out past the pier to meet a
+\    ship, and back to the marina with the stock before the patrol boat
+\ Done, the marina's yours.  The steps are mstep 18-26 (MHCH0 on).
+\ ===========================================================================
+HFISHX = 26 : HFISHY = 82+NORTHY              \ Tio Vicent's fish quay, on the Passeig
+CALAX = 21 : CALAY = 65                \ Cala Gracio: the cove up the west coast (the north, 8 Dec)
+CALABX = 19                            \ (the boat in the cove beside it)
+MARINAX = 33 : MARINAY = 92+NORTHY            \ the private marina
+SHIPX = 66 : SHIPY = 103+NORTHY               \ the ship, out past the pier (was off the map: 33.7)
+CRUSHX = 76 : CRUSHY = 32+NORTHY              \ the crusher (gendata87: CRUSHERS)
+DOCKS = 0 : MARKET = 2                 \ (the places' order: gendata87)
+FISHTIME = 40 : SHIPTIME = 45          \ seconds (a car or a boat does about 10 squares a second)
+NM_FISH = 96 : NM_MERCAT = 104 : NM_CALA = 112 : NM_GCAR = 120
+NM_CRUSH = 128 : NM_MARINA = 136 : NM_SHIP = 144
+
+.hctrust EQUB 60, 70, 80, 90              \ (test 32, as Mariano's)
+.hcstep  EQUB MHFISH, MHLAND, MHCUST, MHSHIP
+.hcpayl  EQUB LO(500), LO(700), LO(800), LO(1500)
+.hcpayh  EQUB HI(500), HI(700), HI(800), HI(1500)
+.hcmsgl  EQUB LO(hb_m_fish), LO(hb_m_land), LO(hb_m_cust), LO(hb_m_ship)
+.hcmsgh  EQUB HI(hb_m_fish), HI(hb_m_land), HI(hb_m_cust), HI(hb_m_ship)
+
+\ from neusq, beside Neus: her family's next mission, if they trust you
+\ enough (carry set if not)
+.hcoffer
+    LDX hchain : CPX #4 : BCS hb_of9
+    LDA trust+1 : CMP hctrust,X : BCC hb_of9
+    LDA hcstep,X : STA mstep
+    LDA #0 : STA mtim : STA msub : STA mcnt
+    LDA #&FF : STA mslot : STA mslot+1 : STA mslot+2 : STA hcar
+    LDA #1 : STA story
+    LDA #SFX_JOB : JSR sfx
+    LDX hchain : LDA hcmsgl,X : PHA : LDA hcmsgh,X : TAY : PLA : TAX
+    JSR setmsg
+    CLC : RTS
+.hb_of9
+    SEC : RTS
+
+\ gone wrong: off, try again next time you see Neus (message at X, Y)
+.hcfail
+    TXA : PHA : TYA : PHA
+    JSR choff
+    LDA #IT_FISH : JSR invfind : BCS hb_hf1  \ (a crate's no use to you)
+    LDA #0 : STA inv,X
+.hb_hf1
+    LDA #SFX_NO : JSR sfx
+    PLA : TAY : PLA : TAX : JMP setmsg
+.hcfailx
+    LDX #LO(hb_m_fail) : LDY #HI(hb_m_fail) : JMP hcfail
+
+\ done: paid, trusted, the next one
+.hcdone
+    LDX hchain
+    LDA hcpayl,X : STA tmp : LDA hcpayh,X : STA tmp2
+    LDA tmp : LDY tmp2 : JSR paid
+    LDX #1 : LDA #10 : JSR trustup
+    LDX #1 : JSR rivals                      \ (test 32)
+    INC hchain
+    JSR choff
+    LDA #SFX_JOB : JSR sfx
+    LDX #LO(hb_m_paid) : LDY #HI(hb_m_paid)
+    LDA hchain : CMP #4 : BNE hb_hd1
+    LDX #LO(hb_m_all) : LDY #HI(hb_m_all)
+.hb_hd1
+    JMP costmsg
+
+\ every frame while one's on (A = mstep)
+.hchainx
+    CMP #MHFISH : BNE hb_c1
+    JMP hfish
+.hb_c1
+    CMP #MHFISHGO : BNE hb_c2
+    JMP hfishgo
+.hb_c2
+    CMP #MHLAND : BNE hb_c3
+    JMP hland
+.hb_c3
+    CMP #MHLANDGO : BNE hb_c4
+    JMP hlandgo
+.hb_c4
+    CMP #MHCUST : BNE hb_c5
+    JMP hcust
+.hb_c5
+    CMP #MHCUSTGO : BNE hb_c6
+    JMP hcustgo
+.hb_c6
+    CMP #MHSHIP : BNE hb_c7
+    JMP hship
+.hb_c7
+    CMP #MHSHIPGO : BNE hb_c8
+    JMP hshipgo
+.hb_c8
+    JMP hshipback
+
+\ a thing (item A) on the ground at (X, Y), in object slot mslot+tmp3: put
+\ there once you're within 10 squares.  Carry clear while it's lying there;
+\ carry set if it isn't yet (that slot &FF) or it's gone since (picked up)
+.hbitem
+    STA tmp4 : STX errx : STY erry
+    LDX tmp3 : LDY mslot,X : CPY #&FF : BEQ hb_it1
+    LDA OTYPE,Y : CMP #OB_ITEM : BNE hb_it9
+    CLC : RTS
+.hb_it1
+    LDA errx : SEC : SBC ptx : JSR absa : CMP #10 : BCS hb_it9
+    LDA erry : SEC : SBC pty : JSR absa : CMP #10 : BCS hb_it9
+    JSR freeslot : BCS hb_it9
+    TYA : LDX tmp3 : STA mslot,X
+    LDA #OB_ITEM : STA OTYPE,Y
+    LDA #ITEMCOL : STA OCOL,Y
+    LDX errx : LDA erry : JSR dstand
+    LDA tmp4 : STA OH,Y                      \ (the item: after dstand, which clears it)
+    LDA #0 : STA OSPD,Y : STA OTIM,Y : STA OSTUCK,Y
+    LDA #&FF : STA OPLAN,Y
+    CLC : RTS
+.hb_it9
+    SEC : RTS
+
+\ a vehicle of colour A parked at (X, Y) in slot mslot+tmp3, once you're
+\ within 14 squares (and none there yet)
+.hbcar
+    STA tmp4 : STX errx : STY erry
+    LDX tmp3 : LDA mslot,X : CMP #&FF : BNE hb_cr9
+    LDA errx : SEC : SBC ptx : JSR absa : CMP #14 : BCS hb_cr9
+    LDA erry : SEC : SBC pty : JSR absa : CMP #14 : BCS hb_cr9
+    JSR freeslot : BCS hb_cr9
+    TYA : LDX tmp3 : STA mslot,X
+    LDA #OB_CAR : STA OTYPE,Y
+    LDX errx : LDA erry : JSR dstand
+    LDA #0 : STA ODMG,Y : STA OSPD,Y : STA OABT,Y : STA OHOME,Y : STA OLOCK,Y
+    LDA tmp4 : STA OCOL,Y
+    LDA #1 : STA ONEED,Y
+.hb_cr9
+    RTS
+
+\ within 2 squares of (A, Y)?  carry clear if so
+.near2
+    STY tmp4
+    SEC : SBC ptx : JSR absa : CMP #3 : BCS hb_n9
+    LDA tmp4 : SEC : SBC pty : JSR absa : CMP #3
+.hb_n9
+    RTS
+
+\ stopped (or on foot)?  carry clear if so
+.hbstill
+    LDA mode : BEQ hb_st9
+    LDA ps : JSR absa : CMP #16
+    RTS
+.hb_st9
+    CLC : RTS
+
+\ 1: fresh fish - the crate lying on Tio Vicent's quay
+.hfish
+    LDX #NM_FISH : JSR setname
+    LDA #HFISHX : STA jx : LDA #HFISHY : STA jy
+    LDA #IT_FISH : JSR invfind : BCC hb_fi1
+    LDA #0 : STA tmp3
+    LDA #IT_FISH : LDX #HFISHX : LDY #HFISHY : JSR hbitem
+    BCC hb_fi9
+    LDA #&FF : STA mslot                     \ (gone, and not in your hands: another)
+.hb_fi9
+    RTS
+.hb_fi1
+    \ picked up: the clock's on, and mind the fish
+    LDA #MHFISHGO : STA mstep
+    LDA #FISHTIME : STA mtim : LDA #0 : STA msub
+    LDA lastcar : EOR #&80 : STA hcar        \ (not the one you're in: noted afresh)
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(hb_m_quick) : LDY #HI(hb_m_quick) : JMP setmsg
+.hfishgo
+    LDX #NM_MERCAT : JSR setname
+    LDX #MARKET : LDA placex,X : STA jx : LDA placey,X : STA jy
+    JSR clock : BCC hb_fg1
+    LDX #LO(hb_m_off) : LDY #HI(hb_m_off) : JMP hcfail
+.hb_fg1
+    LDA #IT_FISH : JSR invfind : BCC hb_fg2
+    JMP hcfailx                              \ (dropped, or taken off you)
+.hb_fg2
+    \ knocks: the damage since you got into whatever you're in
+    LDA mode : BEQ hb_fg4
+    LDA lastcar : CMP hcar : BEQ hb_fg3
+    STA hcar : LDA pdmg : STA hdmg
+.hb_fg3
+    LDA pdmg : SEC : SBC hdmg : BCS hb_fg3a
+    LDA pdmg : STA hdmg : LDA #0             \ (mended)
+.hb_fg3a
+    CMP #3 : BCC hb_fg4
+    LDX #LO(hb_m_bruise) : LDY #HI(hb_m_bruise) : JMP hcfail
+.hb_fg4
+    LDA jx : LDY jy : JSR near2 : BCS hb_fg9
+    JSR hbstill : BCS hb_fg9
+    LDA #IT_FISH : JSR invfind
+    LDA #0 : STA inv,X
+    JMP hcdone
+.hb_fg9
+    RTS
+
+\ 2: the night landing - the packages on the shore at Cala Gracio, the boat
+\ that brought them just off it
+.hland
+    LDX #NM_CALA : JSR setname
+    LDA #CALAX : STA jx : LDA #CALAY : STA jy
+    LDA #1 : STA tmp3
+    LDA #BOATCOL : LDX #CALABX : LDY #CALAY : JSR hbcar
+    LDA #0 : STA tmp3
+    LDA #IT_DRUGS : LDX #CALAX : LDY #CALAY : JSR hbitem
+    BCC hb_la9                               \ (still lying there)
+    LDA mslot : CMP #&FF : BEQ hb_la9        \ (not yet)
+    \ gone from there: picked up, if you're on the spot with them
+    LDA #CALAX : LDY #CALAY : JSR nearxy : BCS hb_la8
+    LDA #IT_DRUGS : JSR invfind : BCC hb_la1
+.hb_la8
+    LDA #&FF : STA mslot                     \ (gone some other way: another)
+    RTS
+.hb_la1
+    LDA #MHLANDGO : STA mstep
+    LDA #1 : STA tmp : JSR chstars           \ (a patrol saw the boat come in)
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(hb_m_seen) : LDY #HI(hb_m_seen) : JMP setmsg
+.hb_la9
+    RTS
+.hlandgo
+    LDX #NM_MAR : JSR setname
+    LDA #BARX : STA jx : LDA #BARY : STA jy
+    LDA #IT_DRUGS : JSR invfind : BCC hb_lg1
+    LDX #LO(mi_m_gone) : LDY #HI(mi_m_gone) : JMP hcfail
+.hb_lg1
+    LDA mode : BNE hb_lg9
+    LDA #BARX : LDY #BARY : JSR nearxy : BCS hb_lg9
+    LDA wanted : BEQ hb_lg2
+    LDA msgt : BNE hb_lg9
+    LDX #LO(mi_m_lose) : LDY #HI(mi_m_lose) : JMP setmsg
+.hb_lg2
+    LDA #IT_DRUGS : JSR invfind
+    LDA #0 : STA inv,X
+    LDX #0 : LDA #TRUSTJOB+5 : JSR trustup     \ (Mariano's glad of them too: +5 past rivals, 33.7)
+    JSR hcdone
+    LDA #0 : STA eaway                       \ (his own work: once you've walked off)
+    RTS
+.hb_lg9
+    RTS
+
+\ 3: the customs man - his car at the ferry; take it to the crusher
+.hcust
+    LDX #NM_GCAR : JSR setname
+    LDX #DOCKS : LDA placex,X : STA jx : LDA placey,X : STA jy
+    LDA #0 : STA tmp3
+    LDA #COPCOL : LDX jx : LDY jy : JSR hbcar
+    LDA mslot : CMP #&FF : BEQ hb_cu9
+    LDA mode : BEQ hb_cu2
+    LDA lastcar : CMP mslot : BNE hb_cu9
+    LDA #MHCUSTGO : STA mstep
+    LDA #2 : STA tmp : JSR chstars           \ (he saw you)
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(hb_m_saw) : LDY #HI(hb_m_saw) : JMP setmsg
+.hb_cu2
+    LDY mslot : LDA OTYPE,Y : CMP #OB_CAR : BEQ hb_cu9
+    JMP hcfailx                              \ (wrecked, or gone)
+.hb_cu9
+    RTS
+.hcustgo
+    LDX #NM_CRUSH : JSR setname
+    LDA #CRUSHX : STA jx : LDA #CRUSHY : STA jy
+    LDA mode : BNE hb_cu9
+    \ out of it: still his car (parked again), or crushed?
+    LDY lastcar : CPY mslot : BNE hb_cg1
+    LDA OTYPE,Y : CMP #OB_CAR : BNE hb_cg1
+    LDA #MHCUST : STA mstep
+    RTS
+.hb_cg1
+    LDA #CRUSHX : LDY #CRUSHY : JSR near2 : BCS hb_cg2
+    JMP hcdone
+.hb_cg2
+    JMP hcfailx
+
+\ 4: the boat - one from the marina, out to the ship and back
+.hship
+    LDX #NM_MARINA : JSR setname
+    LDA #MARINAX : STA jx : LDA #MARINAY : STA jy
+    LDA mode : BEQ hb_sh9
+    LDA pcol : CMP #BOATCOL : BNE hb_sh9
+    LDA #MHSHIPGO : STA mstep
+    LDA #SHIPTIME : STA mtim : LDA #0 : STA msub
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(hb_m_meet) : LDY #HI(hb_m_meet) : JMP setmsg
+.hb_sh9
+    RTS
+\ the patrol boat: two stars, and it's off
+.hpatrol
+    LDA #2 : STA tmp : JSR chstars
+    LDX #LO(hb_m_patrol) : LDY #HI(hb_m_patrol) : JMP hcfail
+.hshipgo
+    LDX #NM_SHIP : JSR setname
+    LDA #SHIPX : STA jx : LDA #SHIPY : STA jy
+    JSR clock : BCS hpatrol
+    LDA #0 : STA tmp3
+    LDA #BOATCOL : LDX #SHIPX : LDY #SHIPY : JSR hbcar
+    LDA mode : BEQ hb_sg9
+    LDA pcol : CMP #BOATCOL : BNE hb_sg9
+    LDA #SHIPX : LDY #SHIPY : JSR near2 : BCS hb_sg9
+    JSR hbstill : BCS hb_sg9
+    LDA #0 : JSR invfind : BCC hb_sg1
+    LDA msgt : BNE hb_sg9
+    LDX #LO(mi_m_noroom) : LDY #HI(mi_m_noroom) : JMP setmsg
+.hb_sg1
+    LDA #IT_GOODS : STA inv,X
+    LDA #MHSHIPBACK : STA mstep
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(hb_m_stock) : LDY #HI(hb_m_stock) : JMP setmsg
+.hb_sg9
+    RTS
+.hshipback
+    LDX #NM_MARINA : JSR setname
+    LDA #MARINAX : STA jx : LDA #MARINAY : STA jy
+    JSR clock : BCC P%+5 : JMP hpatrol
+    LDA #IT_GOODS : JSR invfind : BCC hb_sb1
+    JMP hcfailx
+.hb_sb1
+    LDA #MARINAX : LDY #MARINAY : JSR near2 : BCS hb_sb9
+    JSR hbstill : BCS hb_sb9
+    LDA #IT_GOODS : JSR invfind
+    LDA #0 : STA inv,X
+    JMP hcdone
+.hb_sb9
+    RTS
+
+.hb_m_fish   EQUS "FRESH FISH: THE QUAY", 0
+.hb_m_land   EQUS "A LANDING: CALA GRA.", 0
+.hb_m_cust   EQUS "CRUSH THE GUARDIA'S!", 0
+.hb_m_ship   EQUS "NEUS: TAKE A BOAT!  ", 0
+.hb_m_quick  EQUS "QUICK: THE MERCAT!  ", 0
+.hb_m_off    EQUS "THE FISH WENT OFF!  ", 0
+.hb_m_bruise EQUS "YOU BRUISED THE FISH", 0
+.hb_m_seen   EQUS "SEEN! TO MARIANO'S  ", 0
+.hb_m_saw    EQUS "HE SAW! THE CRUSHER!", 0
+.hb_m_meet   EQUS "OUT TO MEET THE SHIP", 0
+.hb_m_stock  EQUS "THE STOCK: MARINA!  ", 0
+.hb_m_patrol EQUS "THE PATROL BOAT!    ", 0
+.hb_m_fail   EQUS "NEUS: NOT GOOD!     ", 0
+.hb_m_paid   EQUS "TIO VICENT PAYS `", 0
+.hb_m_all    EQUS "MARINA'S YOURS `", 0

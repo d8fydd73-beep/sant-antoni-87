@@ -1,0 +1,129 @@
+\ ---- driving: steer, accelerate, roll on, scrape along walls ----
+.drive
+    LDA #C_CAR : LDX selfobj : BNE P%+5      \ (the police and traffic: on land)
+    LDA vfit : STA fitmask                    \ (you: C_CAR, or C_BOAT in a boat - set by bank C)
+    LDA keys : AND #8 : BEQ dv2
+    \ accelerate (brake harder first if going backwards)
+    LDA ps : BPL dv1
+    CLC : ADC #6 : JMP dv5
+.dv1
+    \ +3 a frame; a motorbike +5, the lorry +1 (never for the police and traffic)
+    LDY #3
+    LDA selfobj : BNE dv1c
+    LDA pcol : CMP #BIKECOL : BNE dv1b : LDY #5
+.dv1b
+    CMP #LORRYCOL : BNE dv1d : LDY #1
+.dv1d
+    CMP #TRACTCOL : BNE dv1c                  \ (the tractor: +1, and no faster than TRACTMAX)
+    LDA ps : CLC : ADC #1 : CMP #TRACTMAX : BCC dv5
+    LDA #TRACTMAX : JMP dv5
+.dv1c
+    TYA : CLC : ADC ps
+.dv1a
+    CMP #MAXV : BCC dv5
+    LDA #MAXV : JMP dv5
+.dv2
+    LDA keys : AND #2 : BEQ dv4
+    \ brake, then reverse
+    LDA ps : BMI dv3 : BEQ dv3
+    SEC : SBC #6 : BPL dv5
+    LDA #0 : JMP dv5
+.dv3
+    SEC : SBC #2 : CMP #256-MAXREV : BCS dv5
+    LDA #256-MAXREV : JMP dv5
+.dv4
+    \ no pedal: roll to a stop
+    LDA ps : BEQ dv5 : BMI dv4a
+    SEC : SBC #2 : BPL dv5
+    LDA #0 : JMP dv5
+.dv4a
+    CLC : ADC #2 : BMI dv5
+    LDA #0
+.dv5
+    STA ps
+    \ the handbrake: slows the car hard and lets the back slide out
+    LDA keys : AND #32 : BEQ dv5h
+    LDA ps : BEQ dv5h : BMI dv5g
+    SEC : SBC #4 : BPL dv5f
+    LDA #0
+.dv5f
+    STA ps : JMP dv5h
+.dv5g
+    CLC : ADC #4 : BMI dv5f
+    LDA #0 : STA ps
+.dv5h
+    \ steering, only while moving: one sixteenth of a turn every 2 frames
+    \ (every frame with the handbrake on)
+    LDA ps : BPL dv6 : EOR #&FF : CLC : ADC #1
+.dv6
+    CMP #8 : BCC dv8
+    INC turnt
+    CMP #BIKEFAST : BCS dv6b                  \ (A = |ps|: fast, a motorbike steadies)
+    JSR isbike : BEQ dv6a                     \ (a motorbike: every frame - nimbler)
+.dv6b
+    LDA keys : AND #32 : BNE dv6a
+    LDA turnt : AND #1 : BNE dv8
+.dv6a
+    LDA ph : STA tmp3                          \ old heading
+    LDA keys : AND #4 : BEQ dv7
+    DEC ph
+.dv7
+    LDA keys : AND #1 : BEQ dv7a
+    INC ph
+.dv7a
+    LDA ph : AND #15 : STA ph
+    \ only turn if the car still fits (its tail can't swing into a wall)
+    LDA pxl : STA nxl : LDA pxh : STA nxh
+    LDA pyl : STA nyl : LDA pyh : STA nyh
+    JSR fits : BCC dv8
+    LDA tmp3 : STA ph
+.dv8
+    \ the way it's going follows the nose: a step every other frame with the
+    \ handbrake on (a skid), every frame without
+    LDA ps : CLC : ADC #8 : CMP #17 : BCS dv8e
+    LDA ph : STA mh : JMP dv8c               \ (hardly moving: no slide)
+.dv8e
+    LDA ph : SEC : SBC mh : AND #15 : BEQ dv8c
+    TAY
+    LDA keys : AND #32 : BEQ dv8a
+    LDA turnt : AND #1 : BNE dv8c
+.dv8a
+    CPY #8 : BCS dv8b
+    INC mh : JMP dv8d
+.dv8b
+    DEC mh
+.dv8d
+    LDA mh : AND #15 : STA mh
+.dv8c
+    \ velocity = speed x (cos, sin) of the way it's going
+    LDX mh : LDA costab,X : LDY ps : JSR smul : STA vx
+    LDA mh : CLC : ADC #12 : AND #15 : TAX       \ sin(h) = cos(h-4)
+    LDA costab,X : LDY ps : JSR smul : STA vy
+    \ try the whole move, then each half on its own (scraping a wall)
+    JSR newx : JSR newy
+    JSR fits : BCS dv9
+    JSR takex : JSR takey : RTS
+.dv9
+    \ mostly into the wall: a crash; a glancing blow: scrape along it
+    LDA vy : JSR absa : STA tmp
+    LDA vx : JSR absa : CMP tmp : BCC dv11
+    JSR newx : LDA pyl : STA nyl : LDA pyh : STA nyh
+    JSR fits : BCS dv10
+    JSR takex : JMP scrape
+.dv10
+    LDA vx : JSR absa : STA tmp
+    LDA vy : JSR absa : CMP tmp : BCC dv11
+    LDA pxl : STA nxl : LDA pxh : STA nxh : JSR newy
+    JSR fits : BCS dv11
+    JSR takey : JMP scrape
+.dv11
+    LDA ps : JSR hitdmg
+    LDA #0 : STA ps : STA vx : STA vy          \ hit something head on
+    RTS
+.scrape
+    LDA ps : JSR scrdmg
+    LDA ps : CMP #&80 : ROR A : STA tmp        \ lose a quarter of the speed
+    CMP #&80 : ROR A : STA tmp
+    LDA ps : SEC : SBC tmp : STA ps
+    RTS
+

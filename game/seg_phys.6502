@@ -1,0 +1,100 @@
+.newx
+    LDA vx : JSR sext
+    LDA pxl : CLC : ADC vx : STA nxl
+    LDA pxh : ADC sgn : STA nxh
+    RTS
+.newy
+    LDA vy : JSR sext
+    LDA pyl : CLC : ADC vy : STA nyl
+    LDA pyh : ADC sgn : STA nyh
+    RTS
+.takex
+    LDA nxl : STA pxl : LDA nxh : STA pxh : RTS
+.takey
+    LDA nyl : STA pyl : LDA nyh : STA pyh : RTS
+
+\ sgn = &FF if A is negative, else 0
+.sext
+    LDX #0 : CMP #&80 : BCC se1 : DEX
+.se1
+    STX sgn
+    RTS
+
+\ can the car stand at nx, ny?  Checks its middle, front and back.
+\ carry clear = yes
+.fits
+    LDA #0 : JSR fitpt : BCS ft9
+    LDA mode : BNE fts2                   \ (on foot, test 24: only the point you're
+    LDA ps : BMI fts3                     \  stepping towards - a person backed into a
+    LDA #1 : JSR fitpt : BCS ft9          \  corner of a pier turns and walks out)
+    JMP blockobj
+.fts2
+    LDA #1 : JSR fitpt : BCS ft9
+.fts3
+    LDA #2 : JSR fitpt : BCS ft9
+    JMP blockobj
+.ft9
+    RTS
+
+\ point A: 0 middle, 1 front (+7 units along the heading), 2 back
+.fitpt
+    STA tmp4
+    LDA nxl : STA qxl : LDA nxh : STA qxh
+    LDA nyl : STA qyl : LDA nyh : STA qyh
+    LDA tmp4 : BEQ fp2
+    LDX ph : LDA frontx,X : LDY tmp4 : CPY #2 : BNE fp1
+    EOR #&FF : CLC : ADC #1
+.fp1
+    JSR halfif
+    JSR sext
+    CLC : ADC qxl : STA qxl : LDA qxh : ADC sgn : STA qxh
+    LDX ph : LDA fronty,X : LDY tmp4 : CPY #2 : BNE fp1a
+    EOR #&FF : CLC : ADC #1
+.fp1a
+    JSR halfif
+    JSR sext
+    CLC : ADC qyl : STA qyl : LDA qyh : ADC sgn : STA qyh
+.fp2
+    LDA qxh : SEC : SBC #XMARGIN : STA gx : LDA qyh : SEC : SBC #MARGIN : STA gy
+    JSR gettile
+    TAY : LDA tclass,Y : AND fitmask
+    BEQ fpbad
+    CLC : RTS
+.fpbad
+    SEC : RTS
+
+\ on foot the front and back points are half as far out
+.halfif
+    LDX mode : BNE hf1
+    JSR asr1
+.hf1
+    RTS
+
+\ signed A x signed Y / 16 -> A (|A| <= 16, |Y| <= 127)
+.smul
+    STA mula : STY mulb
+    LDA mula : EOR mulb : STA sgn
+    LDA mula : BPL sm1 : EOR #&FF : CLC : ADC #1 : STA mula
+.sm1
+    LDA mulb : BPL sm2 : EOR #&FF : CLC : ADC #1 : STA mulb
+.sm2
+    LDA #0 : LDX #8
+.sm3
+    LSR mulb : BCC sm4
+    CLC : ADC mula
+.sm4
+    ROR A : ROR tmp
+    DEX : BNE sm3
+    \ 16-bit result in A (high), tmp (low): divide by 16
+    LSR A : ROR tmp : LSR A : ROR tmp : LSR A : ROR tmp : LSR A : ROR tmp
+    LDA tmp
+    BIT sgn : BPL sm5
+    EOR #&FF : CLC : ADC #1
+.sm5
+    RTS
+
+\ cos of each heading x 16, and the front point (7 units) in 1/16 units
+.costab  EQUB 16,15,11,6,0,LO(-6),LO(-11),LO(-15),LO(-16),LO(-15),LO(-11),LO(-6),0,6,11,15
+.frontx  EQUB 112,103,79,43,0,LO(-43),LO(-79),LO(-103),LO(-112),LO(-103),LO(-79),LO(-43),0,43,79,103
+.fronty  EQUB 0,43,79,103,112,103,79,43,0,LO(-43),LO(-79),LO(-103),LO(-112),LO(-103),LO(-79),LO(-43)
+

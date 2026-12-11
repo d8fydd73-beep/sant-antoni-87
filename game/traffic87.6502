@@ -1,0 +1,622 @@
+\ ===========================================================================
+\ VICE87 bank B: the traffic and the people walking about.
+\
+\ Traffic drives on the right (Ibiza; test 25), on the road grid (roads are the tiles with
+\ MOD 7 = 0 or 1).  Lanes: east-bound in the upper row (MOD 7 = 0),
+\ west-bound in the lower; south-bound in the right-hand column (MOD 7 = 1),
+\ north-bound in the left.  At each junction a car picks straight on, left
+\ or right (staying on the map), and turns at the centre of the lane it is
+\ turning into.  It waits behind anything in front of it; held up for three
+\ seconds, it turns round.  No physics: cheap enough to run several.
+\
+\ People walk round the pavement of a block (MOD 7 = 2 and 6), clockwise.
+\ Pull a driver out of his car (RETURN on foot next to it) and he runs off.
+\ Run somebody over and he's gone; either in sight of the police is a star.
+\ ===========================================================================
+
+TRAFSPD = 44       \ 1/256 tiles a frame (the player's car tops out at 112)
+WALKSPD = 10
+RUNSPD  = 26
+
+trspawn = &1650    \ frames to the next car
+wkspawn = &1651    \ frames to the next person
+copseen = &1652    \ 1 if a police car or officer is on the screen
+trcount = &1653
+wkcount = &1654
+freesl  = &1655    \ free object slots
+tslot   = &1656
+tside   = &1657
+tdir    = &1658    \ scratch: heading index 0-3 (E S W N)
+tjx     = &1659    \ junction base tiles (MOD 7 = 0)
+tjy     = &165A
+tallow  = &165B    \ scratch: allowed directions
+tcnt    = &165D
+tq2     = &166F    \ scratch: across
+tq3     = &1678    \ scratch: lane
+tq      = &165C
+
+\ ---------------------------------------------------------------------------
+\ once a frame
+\ ---------------------------------------------------------------------------
+.traffic
+    \ a driver just pulled out of his car
+    LDA jacked : BEQ tf1
+    LDA #0 : STA jacked
+    JSR newdriver
+    LDA copseen : BEQ tf1
+    JSR morewanted
+.tf1
+    JSR runover
+    \ count them; the far-off ones go (every 4th frame: the rest of the
+    \ time nothing changes much)
+    LDA vcount : AND #6 : BEQ tf1a
+    RTS
+.tf1a
+    LDA #0 : STA trcount : STA wkcount : STA freesl
+    LDX #NOBJ-1
+.tf2
+    LDA OTYPE,X : BNE tf3
+    INC freesl : JMP tf5
+.tf3
+    CMP #OB_TRAF : BNE tf4
+    INC trcount
+    LDA OXH,X : SEC : SBC #XMARGIN : CMP #MAPW : BCS tf3x     \ (Sant Antoni: the map's size)
+    LDA OYH,X : SEC : SBC #MARGIN : CMP #MAPH : BCS tf3x
+    JSR copdist : LDA pscr+2 : CMP #16 : BCS tf3x
+    CMP #11 : BCC tf5                         \ (in sight: it stays)
+    LDY wanted : LDA trmax,Y : CMP trcount : BCS tf5
+    DEC trcount                               \ (more about than the police leave time for: one out of sight goes)
+.tf3x
+    LDA #OB_NONE : STA OTYPE,X : JMP tf5
+.tf4
+    CMP #OB_WRECK : BEQ tf4h
+    CMP #OB_TRAILER : BNE tf4t
+    CPX jcar : BEQ tf5                        \ (a trailer left: cleared too, unless it's the job's)
+    BNE tf4h
+.tf4t
+    CMP #OB_HURT : BNE tf4w
+    CPX ambobj : BEQ tf5                      \ (not the one the ambulance is called to)
+.tf4h
+    JSR copdist : LDA pscr+2 : CMP #16 : BCC tf5   \ (wrecks are cleared away once you're gone)
+    LDA #OB_NONE : STA OTYPE,X : JMP tf5
+.tf4w
+    CMP #OB_WALKER : BNE tf5
+    INC wkcount
+    JSR copdist : LDA pscr+2 : CMP #17 : BCS tf4x
+    CMP #11 : BCC tf5
+    LDY wanted : LDA wkmax,Y : CMP wkcount : BCS tf5
+    DEC wkcount
+.tf4x
+    LDA #OB_NONE : STA OTYPE,X
+.tf5
+    DEX : BEQ P%+5 : JMP tf2
+    \ more?  (always leaving room for the police)
+    LDA freesl : CMP #6 : BCC tf9
+    LDA trspawn : BEQ tf6
+    DEC trspawn : JMP tf7
+.tf6
+    LDX wanted : LDA trcount : CMP trmax,X : BCS tf7
+    JSR spawntraf
+    LDA #3 : STA trspawn
+.tf7
+    LDA wkspawn : BEQ tf8
+    DEC wkspawn : JMP tf9
+.tf8
+    LDX wanted : LDA wkcount : CMP wkmax,X : BCS tf9
+    JSR spawnwalk
+    LDA #5 : STA wkspawn
+.tf9
+    RTS
+
+\ fewer about while the police are busy (they need the time)
+.trmax EQUB 4, 3, 2, 2, 2, 2                \ (Sant Antoni: a busier town)
+.wkmax EQUB 5, 2, 1, 1, 1, 1
+
+\ a free object slot in Y (carry clear), or carry set
+.freeslot
+    LDY #NOBJ-1
+.fs1
+    LDA OTYPE,Y : ORA ODRAWN,Y : BEQ fs9   \ (free, and its old picture gone)
+    DEY : BNE fs1
+    SEC : RTS
+.fs9
+    CLC : RTS
+
+\ ---------------------------------------------------------------------------
+\ a car just off the screen, in a lane
+\ ---------------------------------------------------------------------------
+.spawntraf
+    JSR freeslot : BCC st0
+    RTS
+.st0
+    STY tslot
+    JSR rnd : AND #3 : STA tside
+    BEQ stR : CMP #1 : BEQ stL : CMP #2 : BEQ stD
+    \ above: a road row 9-14 up
+    LDA pty : SEC : SBC #9 : BCC stno
+    TAY : SEC : SBC mod7,Y : JMP stH
+.stD
+    LDA pty : CLC : ADC #9 : JSR roadup
+    TAY : SEC : SBC mod7,Y                    \ (the row with MOD 7 = 0)
+.stH
+    CMP #MAPH-1 : BCS stno                    \ (Sant Antoni: the map's size)
+    STA gy
+    JSR rnd : AND #1 : STA tq                 \ 0: west-bound (row MOD 7 = 0), 1: east
+    CLC : ADC gy : STA gy
+    JSR rnd : AND #15 : SEC : SBC #8 : CLC : ADC ptx
+    CMP #MAPW : BCS stno
+    STA gx
+    TAY : LDA mod7,Y : CMP #2 : BCC stno      \ (not in a junction)
+    LDA gx
+    LDA tq : EOR #1 : ASL A : ASL A : ASL A   \ heading 8 or 0 (Ibiza: we drive on the right)
+    JMP stmake
+.stno
+    RTS
+.stno2
+    RTS
+.stL
+    LDA ptx : SEC : SBC #12 : BCC stno
+    TAY : SEC : SBC mod7,Y : JMP stV
+.stR
+    LDA ptx : CLC : ADC #12 : JSR roadup
+    TAY : SEC : SBC mod7,Y
+.stV
+    CMP #MAPW-1 : BCS stno
+    STA gx
+    JSR rnd : AND #1 : STA tq                 \ 0: south-bound (column MOD 7 = 0), 1: north
+    CLC : ADC gx : STA gx
+    JSR rnd : AND #7 : SEC : SBC #4 : CLC : ADC pty
+    CMP #MAPH : BCS stno2
+    STA gy
+    TAY : LDA mod7,Y : CMP #2 : BCC stno2     \ (not in a junction)
+    LDA tq : ASL A : ASL A : ASL A : CLC : ADC #4   \ 4 south, 12 north
+.stmake
+    STA tdir
+    JSR gettile : CMP #T_PAVE : BCS stno      \ (a road)
+    LDY tslot
+    LDA #OB_TRAF : STA OTYPE,Y
+    LDA tdir : STA OH,Y
+    JSR rnd : AND #3 : CMP #NCIVCOL : BCC st1
+    LDA pty : CMP #HARBOURY : LDA #COPCOL : BCS st1   \ (Sant Antoni: the police patrol the harbour)
+    LDA #0
+.st1
+    STA OCOL,Y
+    LDA gx : CLC : ADC #XMARGIN : STA OXH,Y : LDA #&80 : STA OXL,Y
+    LDA gy : CLC : ADC #MARGIN : STA OYH,Y : LDA #&80 : STA OYL,Y
+    LDA #0 : STA OSPD,Y : STA ODMG,Y : STA ODRAWN,Y : STA OFRM,Y : STA ONEED,Y : STA OTIM,Y : STA ORV,Y
+    STA OHOME,Y : STA OABT,Y
+    LDA #&FF : STA OPLAN,Y
+    LDX tslot : JSR fwdtile : STA OLAST,X    \ (so it doesn't plan in the junction it starts in)
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ somebody on the corner of a block a little way off
+\ ---------------------------------------------------------------------------
+.spawnwalk
+    JSR freeslot : BCC sw0
+    RTS
+.sw0
+    STY tslot
+    LDY ptx : LDA div7,Y : STA tjx
+    LDY pty : LDA div7,Y : STA tjy
+    JSR rnd : AND #3
+    BEQ sw1 : CMP #1 : BEQ sw2 : CMP #2 : BEQ sw3
+    DEC tjy : DEC tjy : JMP sw4
+.sw1
+    INC tjx : INC tjx : JMP sw4
+.sw2
+    DEC tjx : DEC tjx : JMP sw4
+.sw3
+    INC tjy : INC tjy
+.sw4
+    LDA tjx : CMP #MAPW/7 : BCS swno          \ (whole blocks only)
+    LDA tjy : CMP #MAPH/7 : BCS swno
+    \ the corner: block * 7 + 2 (and the corner across, so a car park
+    \ entrance or garage doesn't count)
+    LDA tjx : ASL A : ASL A : ASL A : SEC : SBC tjx : CLC : ADC #2 : STA gx
+    LDA tjy : ASL A : ASL A : ASL A : SEC : SBC tjy : CLC : ADC #2 : STA gy
+    JSR gettile : CMP #T_PAVE : BNE swno
+    LDY tslot
+    LDA #OB_WALKER : STA OTYPE,Y
+    LDA gx : CLC : ADC #XMARGIN : STA OXH,Y : LDA #&80 : STA OXL,Y
+    LDA gy : CLC : ADC #MARGIN : STA OYH,Y : LDA #&80 : STA OYL,Y
+    LDA #0 : STA OH,Y : STA OSPD,Y : STA ODRAWN,Y : STA OFRM,Y : STA ONEED,Y : STA OTIM,Y
+    LDA #&FF : STA OPLAN,Y
+.swno
+    RTS
+
+\ the driver of the car the player has just taken: he runs off sideways
+.newdriver
+    JSR freeslot : BCS nd9
+    JSR rnd : AND #3 : CMP #2 : BCC nd1
+    \ one in two fights back
+    LDA #OB_THUG : STA OTYPE,Y
+    LDA #250 : STA OTIM,Y
+    LDA #0 : STA ODMG,Y : STA OKEYS,Y : STA ORV,Y : STA OSTUCK,Y
+    LDA #&FF : STA OLINK,Y
+    LDA #SFX_NO : JSR sfx
+    JMP nd2
+.nd1
+    LDA #OB_WALKER : STA OTYPE,Y
+    LDA #24 : STA OTIM,Y
+.nd2
+    LDA pxl : STA OXL,Y : LDA pxh : STA OXH,Y
+    LDA pyl : STA OYL,Y : LDA pyh : STA OYH,Y
+    LDA ph : CLC : ADC #6 : AND #12 : STA OH,Y      \ (square to the car)
+    LDA #0 : STA ODRAWN,Y : STA OFRM,Y : STA ONEED,Y : STA OSPD,Y
+    LDA #&FE : STA OPLAN,Y
+.nd9
+    RTS
+
+\ running people over: driving at a fair speed right onto them
+.runover
+    LDA mode : BEQ ro9
+    LDA ps : JSR absa : CMP #24 : BCC ro9
+    LDX #NOBJ-1
+.ro1
+    LDA OTYPE,X : CMP #OB_WALKER : BEQ ro2
+    CMP #OB_THUG : BNE ro8
+    LDA OTIM,X : CMP #226 : BCS ro8           \ (already flat on the ground)
+.ro2
+    LDA #&78 : JSR near : BCS ro8
+    LDA ps : JSR absa : CMP #56 : BCS ro3
+    \ not that fast: knocked flat (a walker: half get up and fight)
+    LDA OTYPE,X : CMP #OB_WALKER : BNE ro2a
+    JSR rnd : AND #&80 : ORA #&40 : STA ODMG,X
+.ro2a
+    JSR knockdown
+    JSR baddrive
+    JMP ro8
+.ro3
+    LDA #OB_HURT : STA OTYPE,X                \ (left lying: the ambulance can take them)
+    LDA #0 : STA OSPD,X : STA ODRAWN,X
+    LDA #NFX_THUD : JSR nfx
+    TXA : PHA
+    LDA #2 : JSR losecred                     \ (killing people costs you cred)
+    PLA : TAX
+    LDA copseen : BEQ ro8
+    JSR morewanted
+.ro8
+    DEX : BNE ro1
+.ro9
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ a car in the traffic (X; called from the end-of-frame turns)
+\ ---------------------------------------------------------------------------
+.trafai
+    CPX angry : BNE tai00
+    JMP angryai                               \ (road rage: after you - even a farmer)
+.tai00
+    LDA OCOL,X : CMP #TRACTCOL : BNE tai0
+    JMP plough                                \ (Sant Antoni: a farmer ploughing - bank C)
+.tai0
+    LDA OPLAN,X : CMP #&FE : BNE tai1
+    RTS                                       \ (pulled over, calming down)
+.tai1
+    LDA OH,X : LSR A : LSR A : STA tdir
+    \ going round you: ORV 1 pulling out, 2 in the other lane, 3 pulling in
+    LDA ORV,X : BEQ tai3
+    CMP #2 : BEQ tai2
+    LDY #32 : CMP #1 : BEQ tai1a
+    LDY #256-32
+.tai1a
+    TYA : JSR across                          \ (an eighth of a lane a frame)
+    INC OSTUCK,X : LDA OSTUCK,X : CMP #8 : BCC tai3
+    LDA #0 : STA OSTUCK,X
+    LDA ORV,X : CMP #1 : BNE tai1b
+    LDA #2 : STA ORV,X : JMP tai3
+.tai1b
+    LDA #0 : STA ORV,X : JMP tai3
+.tai2
+    \ past you (or out there too long)?  Back in
+    INC OSTUCK,X : LDA OSTUCK,X : CMP #100 : BCS tai2a
+    JSR behind : BCC tai3
+.tai2a
+    LDA #3 : STA ORV,X : LDA #0 : STA OSTUCK,X
+.tai3
+    JSR ahead : BCS P%+5 : JMP ta2
+    \ held up (by you, stopped: it goes round you when the other lane's
+    \ clear; by anything else for three seconds, and out of sight, it turns
+    \ round)
+    LDA #0 : STA OSPD,X
+    LDA tslot : BNE tah1
+    LDA ORV,X : BNE ta1
+    LDA ps : JSR absa : CMP #8 : BCS ta1
+    INC OTIM,X : LDA OTIM,X : CMP #40 : BCC ta1
+    LDA #0 : STA OTIM,X
+    LDA #4 : JSR lane                         \ (a look in the other lane)
+    JSR ahead : PHP
+    LDA #256-4 : JSR lane
+    PLP : BCS ta1                             \ (something coming: wait)
+    LDA #1 : STA ORV,X : LDA #0 : STA OSTUCK,X
+    RTS
+.tah1
+    LDA ORV,X : BEQ tah2
+    CMP #2 : BNE ta1
+    INC OTIM,X : LDA OTIM,X : CMP #40 : BCC ta1
+    LDA #3 : STA ORV,X : LDA #0 : STA OSTUCK,X  \ (blocked out there: back in)
+    RTS
+.tah2
+    INC OTIM,X : LDA OTIM,X : CMP #75 : BCC ta1
+    JSR copdist
+    LDA dh : JSR absa : CMP #11 : BCS ta0
+    LDA tmp2 : JSR absa : CMP #8 : BCC ta1
+.ta0
+    LDX pscr+3
+    JMP uturn
+.ta1
+    RTS
+.ta2
+    LDA #0 : STA OTIM,X
+    LDA #TRAFSPD : STA OSPD,X
+    \ move along
+    LDA tdir : BEQ tmE : CMP #1 : BEQ tmS : CMP #2 : BEQ tmW
+    LDA OYL,X : SEC : SBC #TRAFSPD : STA OYL,X : BCS tm9 : DEC OYH,X : JMP tm9
+.tmE
+    LDA OXL,X : CLC : ADC #TRAFSPD : STA OXL,X : BCC tm9 : INC OXH,X : JMP tm9
+.tmS
+    LDA OYL,X : CLC : ADC #TRAFSPD : STA OYL,X : BCC tm9 : INC OYH,X : JMP tm9
+.tmW
+    LDA OXL,X : SEC : SBC #TRAFSPD : STA OXL,X : BCS tm9 : DEC OXH,X
+.tm9
+    \ a new tile along the road?  Into a junction: decide where to go
+    JSR fwdtile : CMP OLAST,X : BEQ tt1
+    STA OLAST,X
+    JSR cdead : BCC P%+6 : JSR uturn : RTS    \ (bank C: the road ends ahead - turn round)
+    TAY : LDA mod7,Y
+    LDY tdir : CPY #2 : BCS tt0
+    CMP #0 : BNE tt1 : JMP tt0a               \ east/south: the junction starts at MOD 7 = 0
+.tt0
+    CMP #1 : BNE tt1                          \ west/north: at MOD 7 = 1
+.tt0a
+    LDA ORV,X : BNE tt1                       \ (going round you: straight on)
+    JSR plan
+.tt1
+    \ turning: at the centre of the lane we're turning into
+    LDA OPLAN,X : CMP #&FF : BNE tt2
+    RTS
+.tt2
+    STA tq                                    \ the new heading index
+    JSR fwdtile : TAY
+    SEC : SBC mod7,Y : STA tjx                \ (this junction's base along the road)
+    \ the lane: E 1, S 0, W 0, N 1 (rows for E/W, columns for N/S: on the right)
+    LDY tq : LDA lanetab,Y : CLC : ADC tjx : STA tjy
+    JSR fwdtile : CMP tjy : BEQ tt3
+    RTS
+.tt3
+    \ past the centre yet?  (low byte along the road: >= &80 going +, <= &80 going -)
+    JSR fwdlo : LDY tdir : CPY #2 : BCS tt4
+    CMP #&80 : BCS tt5
+    RTS
+.tt4
+    CMP #&81 : BCC tt5
+    RTS
+.tt5
+    \ turn: on the centre line, new heading; the road it's now on starts here
+    LDA tdir : AND #1 : BNE tt6
+    LDA #&80 : STA OXL,X : JMP tt7
+.tt6
+    LDA #&80 : STA OYL,X
+.tt7
+    LDA tq : ASL A : ASL A : STA OH,X
+    STA tdir : LSR tdir : LSR tdir
+    LDA #&FF : STA OPLAN,X
+    JSR fwdtile : STA OLAST,X
+    RTS
+
+.lanetab EQUB 1, 0, 0, 1
+
+\ move A (signed, 1/256 tile) sideways, towards the other lane (E: up,
+\ S: right, W: down, N: left - the outside, as Ibiza drives on the right)
+.across
+    LDY tdir : CPY #1 : BEQ acN : CPY #3 : BEQ acS : CPY #2 : BEQ acE
+    EOR #&FF : CLC : ADC #1                   \ (east: up)
+.acE
+    STA tq2 : CLC : ADC OYL,X : STA OYL,X
+    LDA tq2 : AND #&80 : BEQ P%+4 : LDA #&FF
+    ADC OYH,X : STA OYH,X : RTS
+.acS
+    EOR #&FF : CLC : ADC #1
+.acN
+    STA tq2 : CLC : ADC OXL,X : STA OXL,X
+    LDA tq2 : AND #&80 : BEQ P%+4 : LDA #&FF
+    ADC OXH,X : STA OXH,X : RTS
+\ A times 64 sideways (4: a whole lane out; -4 back)
+.lane
+    STA tq3
+.ln1
+    LDA tq3 : BMI ln2
+    LDA #64 : JSR across : DEC tq3 : BNE ln1 : RTS
+.ln2
+    LDA #256-64 : JSR across : INC tq3 : BNE ln1 : RTS
+
+\ the player more than a tile behind this car?  Carry set = yes
+.behind
+    LDA pxl : SEC : SBC OXL,X : STA dl : LDA pxh : SBC OXH,X : STA dh
+    LDA pyl : SEC : SBC OYL,X : STA tmp : LDA pyh : SBC OYH,X : STA tmp2
+    LDA tdir : BEQ bhx : CMP #1 : BEQ bhy : CMP #2 : BEQ bhw
+    JSR negy
+.bhy
+    LDA tmp2 : JMP bhc
+.bhw
+    JSR negx
+.bhx
+    LDA dh
+.bhc
+    CMP #&80 : BCC bhn : CMP #&FF : BCS bhn
+    SEC : RTS
+.bhn
+    CLC : RTS
+
+\ choose straight on, left or right at this junction (staying on the map);
+\ never back the way it came
+.plan
+    \ the junction's base tiles
+    LDA OXH,X : SEC : SBC #XMARGIN : TAY : SEC : SBC mod7,Y : STA tjx
+    LDA OYH,X : SEC : SBC #MARGIN : TAY : SEC : SBC mod7,Y : STA tjy
+    \ allowed: bit 0 E, 1 S, 2 W, 3 N - where the road carries on (Sant
+    \ Antoni: the town isn't a full grid; tracks, the sea and the edge stop it)
+    LDA #0 : STA tallow
+    LDY #3
+.pl1
+    STY tcnt
+    LDA tjx : CLC : ADC pldx,Y : STA gx
+    LDA tjy : CLC : ADC pldy,Y : STA gy
+    JSR gettile
+    LDY tcnt
+    CMP #T_PAVE : BCS pl2                     \ (a road: tiles 0-4)
+    LDA tallow : ORA bittab,Y : STA tallow
+.pl2
+    DEY : BPL pl1
+    LDX pscr+3                                \ (gettile changed X)
+.pl4
+    \ not back the way it came
+    LDA tdir : EOR #2 : TAY : LDA bittab,Y : EOR #&FF : AND tallow : STA tallow
+    \ pick one at random (try up to 8 times; else straight on)
+    LDA #8 : STA tcnt
+.pl5
+    JSR rnd : AND #3 : STA tq
+    TAY : LDA bittab,Y : AND tallow : BNE pl6
+    DEC tcnt : BNE pl5
+    LDA tdir : STA tq
+.pl6
+    LDA tq : CMP tdir : BNE pl7
+    LDA #&FF                                  \ straight on
+.pl7
+    STA OPLAN,X
+    RTS
+.bittab EQUB 1, 2, 4, 8
+.pldx   EQUB 2, 0, 255, 0                    \ a square past the junction: E S W N
+.pldy   EQUB 0, 2, 0, 255
+
+\ the tile along the road (x for E/W, y for N/S), in map tiles
+.fwdtile
+    LDA OH,X : AND #4 : BNE ft1
+    LDA OXH,X : SEC : SBC #XMARGIN : RTS
+.ft1
+    LDA OYH,X : SEC : SBC #MARGIN : RTS
+.fwdlo
+    LDA OH,X : AND #4 : BNE fl1
+    LDA OXL,X : RTS
+.fl1
+    LDA OYL,X : RTS
+
+\ turn round into the other lane
+.uturn
+    LDA #0 : STA OTIM,X : STA ORV,X
+    LDA OH,X : CLC : ADC #8 : AND #15 : STA OH,X
+    LDA tdir
+    BEQ ut0 : CMP #1 : BEQ ut1 : CMP #2 : BEQ ut2
+    DEC OXH,X : JMP ut9                       \ was north: now south, a column left
+.ut0
+    DEC OYH,X : JMP ut9                       \ was east: now west, a row up
+.ut1
+    INC OXH,X : JMP ut9                       \ was south: now north, a column right
+.ut2
+    INC OYH,X                                 \ was west: now east, a row down
+.ut9
+    LDA #&FF : STA OPLAN,X
+    JSR fwdtile : STA OLAST,X
+    RTS
+
+\ anything just in front (within 1.5 tiles ahead, half a tile either side)?
+\ carry set = yes.  Keeps X.
+.ahead
+    LDY #NOBJ-1
+.ah1
+    STY tslot
+    CPY pscr+3 : BNE P%+5 : JMP ah8                      \ (itself)
+    LDA OTYPE,Y : BNE P%+5 : JMP ah8
+    CMP #OB_WALKER : BNE P%+5 : JMP ah8
+    CMP #OB_PED : BNE P%+5 : JMP ah8
+    \ dx, dy (Y's position - X's)
+    LDA OXL,Y : SEC : SBC OXL,X : STA dl : LDA OXH,Y : SBC OXH,X : STA dh
+    LDA OYL,Y : SEC : SBC OYL,X : STA tmp : LDA OYH,Y : SBC OYH,X : STA tmp2
+    \ along the road and across it
+    LDA tdir : BEQ ahE : CMP #1 : BEQ ahS : CMP #2 : BEQ ahW
+    \ north: along = -dy, across = dx
+    JSR negy : JMP ahNS
+.ahS
+.ahNS
+    \ along in tmp/tmp2, across in dl/dh
+    LDA tmp2 : BMI ah8 : CMP #2 : BCS ah8
+    CMP #1 : BNE ahn1 : LDA tmp : CMP #&80 : BCS ah8
+.ahn1
+    LDA tmp : ORA tmp2 : BEQ ah8
+    JSR absd : LDA dh : BNE ah8 : LDA dl : CMP #&A0 : BCS ah8
+    SEC : RTS
+.ahW
+    JSR negx
+.ahE
+    \ along in dl/dh, across in tmp/tmp2
+    LDA dh : BMI ah8 : CMP #2 : BCS ah8
+    CMP #1 : BNE ahe1 : LDA dl : CMP #&80 : BCS ah8
+.ahe1
+    LDA dl : ORA dh : BEQ ah8
+    LDA tmp : STA dl : LDA tmp2 : STA dh
+    JSR absd : LDA dh : BNE ah8 : LDA dl : CMP #&A0 : BCS ah8
+    SEC : RTS
+.ah8
+    LDY tslot : DEY : BMI ah9
+    JMP ah1
+.ah9
+    CLC : RTS
+.negx
+    LDA #0 : SEC : SBC dl : STA dl : LDA #0 : SBC dh : STA dh : RTS
+.negy
+    LDA #0 : SEC : SBC tmp : STA tmp : LDA #0 : SBC tmp2 : STA tmp2 : RTS
+
+\ ---------------------------------------------------------------------------
+\ somebody walking (X): round the block, clockwise; or running off
+\ ---------------------------------------------------------------------------
+.walkai
+    LDA OTIM,X : BEQ wa1
+    DEC OTIM,X                                \ running off
+    LDA #RUNSPD : JSR wstep
+    JMP wanim
+.wa1
+    LDA OPLAN,X : CMP #&FE : BNE wa2
+    RTS                                       \ (stands there, catching his breath)
+.wa2
+    LDA #WALKSPD : JSR wstep
+    \ a corner?
+    LDA OXH,X : SEC : SBC #XMARGIN : TAY : LDA mod7,Y : STA tjx
+    LDA OYH,X : SEC : SBC #MARGIN : TAY : LDA mod7,Y : STA tjy
+    LDA OH,X : BEQ wcE : CMP #4 : BEQ wcS : CMP #8 : BEQ wcW
+    \ going north: turn east at the top (MOD 7 = 2)
+    LDA tjy : CMP #2 : BNE wanim : LDA OYL,X : CMP #&81 : BCS wanim
+    LDA #&80 : STA OYL,X : LDA #0 : STA OH,X : JMP wanim
+.wcE
+    LDA tjx : CMP #6 : BNE wanim : LDA OXL,X : CMP #&80 : BCC wanim
+    LDA #&80 : STA OXL,X : LDA #4 : STA OH,X : JMP wanim
+.wcS
+    LDA tjy : CMP #6 : BNE wanim : LDA OYL,X : CMP #&80 : BCC wanim
+    LDA #&80 : STA OYL,X : LDA #8 : STA OH,X : JMP wanim
+.wcW
+    LDA tjx : CMP #2 : BNE wanim : LDA OXL,X : CMP #&81 : BCS wanim
+    LDA #&80 : STA OXL,X : LDA #12 : STA OH,X
+.wanim
+    LDA vcount : AND #6 : BNE wa9
+    LDA OFRM,X : EOR #1 : STA OFRM,X
+.wa9
+    RTS
+
+\ A units along heading OH (0, 4, 8, 12)
+.wstep
+    STA tq
+    LDA OH,X : BEQ wsE : CMP #4 : BEQ wsS : CMP #8 : BEQ wsW
+    LDA OYL,X : SEC : SBC tq : STA OYL,X : BCS ws9 : DEC OYH,X : JMP wsnew
+.wsE
+    LDA OXL,X : CLC : ADC tq : STA OXL,X : BCC ws9 : INC OXH,X : JMP wsnew
+.wsS
+    LDA OYL,X : CLC : ADC tq : STA OYL,X : BCC ws9 : INC OYH,X : JMP wsnew
+.wsW
+    LDA OXL,X : SEC : SBC tq : STA OXL,X : BCS ws9 : DEC OXH,X
+\ into a new square: not into the sea (Sant Antoni: the harbour front) - turn back
+.wsnew
+    JSR cwater : BCC ws9                      \ (bank C)
+    LDA OH,X : EOR #8 : STA OH,X
+    LDA tq : JMP wstep
+.ws9
+    RTS

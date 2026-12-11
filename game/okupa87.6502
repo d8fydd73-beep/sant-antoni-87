@@ -1,0 +1,554 @@
+\ ===========================================================================
+\ Sant Antoni '87, bank D: the okupas and the old bus.  Pepe wants the okupas
+\ off his finca (the 'U' finca, top-left) and the old bus out of his yard.
+\ His daughter Pepita likes the okupas: she calls you up once you've done a
+\ couple of jobs for Mariano or the harbour.  Fix the bus - five parts from
+\ all over the map, in as many trips as your pockets need - and the okupas
+\ climb aboard; drive them out to the Ibiza road at the edge of the map,
+\ slowly, with Pepe after you on his tractor.  The bus gone, Pepe pays up.
+\   MOKCALL:  to Pepita at the yard gate
+\   MOKHUNT:  the parts (the arrow at the nearest one still wanted, or at
+\             the bus when your pockets are full or you've the lot); each
+\             has its catch.  At the bus, stopped: fitted
+\   MOKBOARD: all five in: the okupas walk over and get in, then so do you
+\   MOKDRIVE: to the Ibiza road; get out and you'll need to get back in
+\ Busted on the way: it's off, but what's fitted stays fitted - Pepita at
+\ the gate again carries it on.
+\ ===========================================================================
+OKX = 61 : OKY = 35                     \ the finca (the north, 8 Dec: up its own track off the Cala Salada road)
+BUSX = 57 : BUSY = 31                   \ the old bus, up the track's spur ("Old Bus here")
+PEPX = 62 : PEPY = 32                   \ Pepita, by the spur
+EDGEX = 103 : EDGEY = 50+NORTHY                \ the Ibiza road, at the map's east edge
+OKAFTER = 2                             \ jobs done (Mariano's and the harbour's) before she calls
+BATTPAY = 200                           \ the battery, bought (if you've the money)
+NM_PEPITA = 152 : NM_PARTS = 160 : NM_BUS = 200 : NM_IBIZA = 208
+\ the people (and the bus): Pepita, two okupas, Pepe, the bus
+.okex EQUB PEPX, 60, 60, 68, BUSX
+.okey EQUB PEPY, 30, 33, 41, BUSY
+.okeh EQUB 8, 4, 8, 0, 0
+\ the parts: the battery by a garage, the tyres in the scrapyard, the
+\ radiator in a West End lock-up (the crowbar), the fuel can on the marina
+\ quay (all four in town), the fan belt behind Pepe's farmhouse
+.okpx EQUB 41, 74, 34, 38, 65
+.okpy EQUB 48+NORTHY, 32+NORTHY, 53+NORTHY, 83+NORTHY, 43
+.okpi EQUB IT_BATT, IT_TYRES, IT_RAD, IT_FUEL, IT_BELT
+.okbit EQUB 1, 2, 4, 8, 16
+
+\ ---------------------------------------------------------------------------
+\ every frame (story 1 or 2, no phone job): the people about the finca, one a
+\ frame - there while you're near (put there out of sight), gone when you're
+\ well away
+\ ---------------------------------------------------------------------------
+.okscene
+    INC okpc : LDX okpc : CPX #5 : BCC os1
+    LDX #0 : STX okpc
+.os1
+    CPX #4 : BNE os1a
+    JMP okbusq                                \ (the bus: wherever it is)
+.os1a
+    LDA #OKX : SEC : SBC ptx : JSR absa : CMP #16 : BCC P%+5 : JMP os_far
+    LDA #OKY : SEC : SBC pty : JSR absa : CMP #14 : BCC P%+5 : JMP os_far
+    JSR okwant : BCS os9                      \ (not wanted: left be - see os_far)
+    LDX okpc : LDY okent,X : CPY #&FF : BEQ os_new
+    JSR okis : BCC os9                        \ (there)
+    LDX okpc : LDA #&FF : STA okent,X          \ (run over, taken: forgotten)
+    RTS
+.os_new
+    \ only out of sight
+    LDX okpc
+    LDA okex,X : SEC : SBC ptx : JSR absa : CMP #11 : BCS os_n1
+    LDA okey,X : SEC : SBC pty : JSR absa : CMP #8 : BCC os9
+.os_n1
+    JSR freeslot : BCS os9
+    LDX okpc : TYA : STA okent,X
+    CPX #4 : BEQ os_bus
+    LDA #OB_WALKER : STA OTYPE,Y
+    LDA okey,X : PHA : LDA okex,X : TAX : PLA
+    JSR dstand
+    LDX okpc : LDA okeh,X : STA OH,Y
+    LDA #0 : STA OSPD,Y : STA OTIM,Y : STA OFRM,Y
+    LDA #&FE : STA OPLAN,Y
+.os9
+    RTS
+.os_bus
+    LDA #OB_CAR : STA OTYPE,Y                 \ (it won't start till it's mended: townd87)
+    LDX #BUSX : LDA #BUSY : JSR dstand
+    LDA #BUSCOL : STA OCOL,Y
+    LDA #0 : STA ODMG,Y : STA OSPD,Y : STA OABT,Y : STA OHOME,Y : STA OLOCK,Y
+    LDA #1 : STA ONEED,Y
+    RTS
+.os_far
+    \ well away: gone (and Pepe's calmed down by the time you're back)
+    LDX okpc : CPX #3 : BNE os_f1
+    LDA okgone : AND #&F7 : STA okgone
+.os_f1
+    LDY okent,X : CPY #&FF : BEQ os9
+    JSR okis : BCS os_f2
+    LDA #OB_NONE : STA OTYPE,Y
+.os_f2
+    LDX okpc : LDA #&FF : STA okent,X
+    RTS
+
+\ the bus: you're in it; or it's about somewhere (left on the way); or it's
+\ put back in the yard (out of sight) while you're near the finca
+.okbusq
+    LDA okstate : CMP #2 : BCS bq9
+    LDA mode : BEQ bq1
+    LDA pcol : CMP #BUSCOL : BNE bq1
+    LDA #&FF : STA okent+4                    \ (you're in it)
+    LDA okgone : ORA #16 : STA okgone
+    RTS
+.bq1
+    LDY okent+4 : CPY #&FF : BEQ bq2
+    LDX #4 : JSR okis : BCC bq9               \ (there)
+.bq2
+    LDA #&FF : STA okent+4
+    JSR okfindbus : BCS bq6
+    STY okent+4
+.bq9
+    RTS
+.bq6
+    \ nowhere: back in the yard
+    LDA okgone : AND #&EF : STA okgone
+    LDA #OKX : SEC : SBC ptx : JSR absa : CMP #16 : BCS bq9
+    LDA #OKY : SEC : SBC pty : JSR absa : CMP #14 : BCS bq9
+    LDA #BUSX : SEC : SBC ptx : JSR absa : CMP #11 : BCS bq7
+    LDA #BUSY : SEC : SBC pty : JSR absa : CMP #8 : BCC bq9
+.bq7
+    JSR freeslot : BCS bq9
+    STY okent+4
+    JMP os_bus
+\ the bus about anywhere (an OB_CAR of its colour)?  Y, carry clear if so
+.okfindbus
+    LDY #NOBJ-1
+.fb1
+    LDA OTYPE,Y : CMP #OB_CAR : BNE fb2
+    LDA OCOL,Y : CMP #BUSCOL : BEQ fb9
+.fb2
+    DEY : BNE fb1
+    SEC : RTS
+.fb9
+    CLC : RTS
+
+\ is okent X's object (Y) still what it was?  carry clear if so
+.okis
+    CPX #4 : BEQ ok_i4
+    LDA OTYPE,Y : CMP #OB_WALKER : BNE ok_i8
+    CLC : RTS
+.ok_i4
+    LDA OCOL,Y : CMP #BUSCOL : BNE ok_i8
+    LDA OTYPE,Y : CMP #OB_WRECK : BEQ ok_i9
+    CMP #OB_CAR : BEQ ok_i9
+.ok_i8
+    SEC : RTS
+.ok_i9
+    CLC : RTS
+
+\ should okent X be about?  carry clear if so
+.okwant
+    CPX #0 : BEQ ok_w9                        \ Pepita: always
+    CPX #3 : BNE ok_w1
+    LDA okgone : AND #8 : BNE ok_w8           \ Pepe: not while he's on his tractor
+    CLC : RTS
+.ok_w1
+    LDA okstate : CMP #2 : BCS ok_w8          \ (the okupas and the bus: until they've gone)
+    LDA okgone : AND okbit,X : BNE ok_w8      \ (bits 2, 4, 16: on the bus / out of the yard)
+.ok_w9
+    CLC : RTS
+.ok_w8
+    SEC : RTS
+
+\ ---------------------------------------------------------------------------
+\ from neusq (story 2, no job): Pepita calls, or you walk up to her to carry
+\ on.  Carry clear if that's started something
+\ ---------------------------------------------------------------------------
+.okoffer
+    LDA okstate : BEQ oo_new
+    CMP #1 : BNE oo9
+    LDA #PEPX : LDY #PEPY : JSR nearxy : BCS oo_away
+    LDA okaway : BEQ oo9
+    LDA mode : BNE oo9
+    LDA #0 : STA okaway
+    LDA okgone : AND #&E9 : STA okgone        \ (the bus and the okupas: back in the yard)
+    JSR okfindbus : BCS oo_r1
+    LDX #BUSX : LDA #BUSY : JSR dstand        \ (a bus left about: towed home)
+    LDA #0 : STA OSPD,Y
+.oo_r1
+    LDA #MOKHUNT : STA mstep : LDA #1 : STA story
+    LDA #SFX_JOB : JSR sfx
+    JSR okbar
+    LDX #LO(ok_m_more) : LDY #HI(ok_m_more) : JSR setmsg
+    CLC : RTS
+.oo_away
+    LDA #1 : STA okaway
+.oo9
+    SEC : RTS
+.oo_new
+    LDA mchain : CLC : ADC hchain : CMP #OKAFTER : BCC oo9
+    LDA #MOKCALL : STA mstep : LDA #1 : STA story
+    LDA #SFX_JOB : JSR sfx
+    LDX #LO(ok_m_call) : LDY #HI(ok_m_call) : JSR setmsg
+    CLC : RTS
+
+\ every frame while it's on (A = mstep)
+.okchain
+    CMP #MOKCALL : BNE oc1
+    JMP okcall
+.oc1
+    CMP #MOKHUNT : BNE oc2
+    JMP okhunt
+.oc2
+    CMP #MOKBOARD : BNE oc3
+    JMP okboard
+.oc3
+    JMP okdrive
+
+\ gone wrong: off, but Pepita will carry it on (message at X, Y)
+.okfail
+    TXA : PHA : TYA : PHA
+    JSR choff
+    LDA #0 : STA okaway
+    LDA #SFX_NO : JSR sfx
+    PLA : TAY : PLA : TAX : JMP setmsg
+
+\ a star more (up to five)
+.okstar
+    LDA wanted : CMP #5 : BCS ok_st9
+    ADC #1 : STA tmp : JMP chstars
+.ok_st9
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ MOKCALL: up to the finca, to Pepita
+\ ---------------------------------------------------------------------------
+.okcall
+    LDX #NM_PEPITA : JSR setname
+    LDA #PEPX : STA jx : LDA #PEPY : STA jy
+    LDA mode : BNE oc_9
+    LDA #PEPX : LDY #PEPY : JSR nearxy : BCS oc_9
+    LDA #1 : STA okstate
+    LDA #0 : STA okaway
+    LDA #MOKHUNT : STA mstep
+    LDA #SFX_BEEP : JSR sfx
+    JSR okbar
+    LDX #LO(ok_m_parts) : LDY #HI(ok_m_parts) : JMP setmsg
+\ Pepita's crowbar, for the lock-up, if you haven't one (and have room)
+.okbar
+    LDA okparts : AND #4 : BNE ob_r9         \ (the radiator's in already)
+    LDA #IT_CROWBAR : JSR invfind : BCC ob_r9
+    LDA #0 : JSR invfind : BCS ob_r9
+    LDA #IT_CROWBAR : STA inv,X
+.ob_r9
+    RTS
+.oc_9
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ MOKHUNT: the five parts
+\ ---------------------------------------------------------------------------
+.okhunt
+    LDA okparts : CMP #31 : BNE oh0
+    JMP okfixed                               \ (carried on, with the lot fitted)
+.oh0
+    JSR okpartq
+    LDA mode : BEQ oh0a
+    LDA pcol : CMP #BUSCOL : BNE oh0a
+    LDA msgt : BNE oh0a
+    LDX #LO(ok_m_nogo) : LDY #HI(ok_m_nogo) : JMP setmsg
+.oh0a
+    \ at the bus, stopped (or on foot), with parts: fitted
+    LDA okheld : BEQ oh2
+    LDA #BUSX : LDY #BUSY : JSR near2 : BCS oh2
+    JSR hbstill : BCS oh2
+    JMP okfit
+.oh2
+    \ (test 32) the crowbar taken off you in a bust: Pepita, on foot, has
+    \ another for the lock-up
+    LDA mode : BNE oh2b
+    LDA #PEPX : LDY #PEPY : JSR nearxy : BCS oh2b
+    LDA #IT_CROWBAR : JSR invfind : BCC oh2b
+    JSR okbar
+    LDA #IT_CROWBAR : JSR invfind : BCS oh2b
+    LDA msgt : BNE oh2b
+    LDX #LO(ok_m_bar) : LDY #HI(ok_m_bar) : JMP setmsg
+.oh2b
+    \ the arrow: the nearest part still wanted (not fitted, not on you) ...
+    LDA #&FF : STA tmp4 : STA tmp3
+    LDX #4
+.oh3
+    LDA okbit,X : AND okparts : BNE oh4
+    LDA okbit,X : AND okheld : BNE oh4
+    STX errx
+    LDA okpx,X : SEC : SBC ptx : JSR absa : STA erry
+    LDX errx : LDA okpy,X : SEC : SBC pty : JSR absa
+    CMP erry : BCS oh3a : LDA erry               \ (the larger of the two)
+.oh3a
+    LDX errx
+    CMP tmp3 : BCS oh4
+    STA tmp3 : STX tmp4
+.oh4
+    DEX : BPL oh3
+    \ ... unless you've the lot that's left, or no room for another
+    LDX tmp4 : CPX #&FF : BEQ oh_bus
+    LDA okheld : BEQ oh5
+    LDA #0 : JSR invfind : BCS oh_bus
+.oh5
+    LDX tmp4
+    LDA okpx,X : STA jx : LDA okpy,X : STA jy
+    TXA : ASL A : ASL A : ASL A : CLC : ADC #NM_PARTS : TAX
+    JMP setname
+.oh_bus
+    LDA #BUSX : STA jx : LDA #BUSY : STA jy
+    LDX #NM_BUS : JMP setname
+
+\ one part a frame (okpc): lying about, picked up, carried, gone
+.okpartq
+    LDX okpc
+    LDA okbit,X : AND okparts : BNE pq9       \ (fitted)
+    LDA okpi,X : JSR invfind : BCS pq_not
+    \ on you: just picked up?
+    LDX okpc
+    LDA okbit,X : AND okheld : BNE pq9
+    LDA okbit,X : ORA okheld : STA okheld
+    JMP okcatch
+.pq_not
+    LDX okpc
+    LDA okbit,X : EOR #&FF : AND okheld : STA okheld
+    CPX #2 : BNE pq1
+    \ the radiator: the lock-up has to be forced
+    LDA #IT_CROWBAR : JSR invfind : BCC pq1a
+    LDX #2 : LDA okpx,X : LDY okpy,X : JSR near2 : BCS pq9
+    LDA msgt : BNE pq9
+    LDX #LO(ok_m_locked) : LDY #HI(ok_m_locked) : JMP setmsg
+.pq1a
+    LDX okpc
+.pq1
+    \ lying there (put down once you're within 10 squares)?
+    LDY okslot,X : CPY #&FF : BEQ pq_put
+    LDA OTYPE,Y : CMP #OB_ITEM : BNE pq_gone
+    LDA OH,Y : CMP okpi,X : BEQ pq9
+.pq_gone
+    LDA #&FF : STA okslot,X                  \ (gone, and not on you: another)
+.pq9
+    RTS
+.pq_put
+    LDA okpx,X : SEC : SBC ptx : JSR absa : CMP #10 : BCS pq9
+    LDX okpc : LDA okpy,X : SEC : SBC pty : JSR absa : CMP #10 : BCS pq9
+    JSR freeslot : BCS pq9
+    LDX okpc : TYA : STA okslot,X
+    LDA #OB_ITEM : STA OTYPE,Y
+    LDA #ITEMCOL : STA OCOL,Y
+    LDA okpy,X : PHA : LDA okpx,X : TAX : PLA : JSR dstand
+    LDX okpc : LDA okpi,X : STA OH,Y         \ (the item: after dstand, which clears it)
+    LDA #0 : STA OSPD,Y : STA OTIM,Y : STA OSTUCK,Y
+    LDA #&FF : STA OPLAN,Y
+    RTS
+
+\ each part's catch, as you pick it up (X = which)
+.okcatch
+    CPX #0 : BNE ck1
+    \ the battery: bought, if you've the money; lifted if not
+    LDA money : SEC : SBC #LO(BATTPAY) : STA tmp3
+    LDA money+1 : SBC #HI(BATTPAY) : BCC ck0
+    STA money+1 : LDA tmp3 : STA money
+    LDA #HF_MONEY : ORA hudf : STA hudf
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(ok_m_bought) : LDY #HI(ok_m_bought) : JMP setmsg
+.ck0
+    JSR okstar
+    LDX #LO(ok_m_lifted) : LDY #HI(ok_m_lifted) : JMP setmsg
+.ck1
+    CPX #1 : BNE ck2
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(ok_m_tyres) : LDY #HI(ok_m_tyres) : JMP setmsg
+.ck2
+    CPX #2 : BNE ck3
+    JSR okstar
+    LDX #LO(ok_m_forced) : LDY #HI(ok_m_forced) : JMP setmsg
+.ck3
+    CPX #3 : BNE ck4
+    JSR okstar
+    LDX #LO(ok_m_patrol) : LDY #HI(ok_m_patrol) : JMP setmsg
+.ck4
+    JSR okpepe
+    LDX #LO(ok_m_pepe) : LDY #HI(ok_m_pepe) : JMP setmsg
+
+\ Pepe, after you on his tractor (from where he stands by the farmhouse)
+.okpepe
+    LDA okgone : AND #8 : BNE pp9
+    LDA okgone : ORA #8 : STA okgone
+    LDY okent+3 : CPY #&FF : BEQ pp1
+    LDA OTYPE,Y : CMP #OB_WALKER : BNE pp0
+    LDA #OB_NONE : STA OTYPE,Y                \ (he's off to get it ...)
+.pp0
+    LDA #&FF : STA okent+3
+.pp1
+    JSR freeslot : BCS pp9
+    LDA #OB_TRAF : STA OTYPE,Y                \ (... and here he comes)
+    LDX okex+3 : LDA okey+3 : JSR dstand
+    LDA #TRACTCOL : STA OCOL,Y
+    LDA #0 : STA OSPD,Y : STA ODMG,Y : STA OFRM,Y : STA OTIM,Y : STA ORV,Y
+    STA OHOME,Y : STA OABT,Y : STA OSTUCK,Y : STA OKEYS,Y
+    LDA #&FF : STA OPLAN,Y : STA OLINK,Y
+    STY angry
+    LDA #200 : STA angryt                     \ (about half a minute)
+.pp9
+    RTS
+
+\ at the bus: what you've brought, fitted
+.okfit
+    LDX #4
+.of_1
+    LDA okbit,X : AND okheld : BEQ of_2
+    STX errx
+    LDA okpi,X : JSR invfind : BCS of_1a
+    LDA #0 : STA inv,X
+.of_1a
+    LDX errx
+    LDA okbit,X : ORA okparts : STA okparts
+    LDA okbit,X : EOR #&FF : AND okheld : STA okheld
+.of_2
+    DEX : BPL of_1
+    LDA okparts : CMP #31 : BNE of_3
+    JMP okfixed
+.of_3
+    \ "BUS PARTS: n OF 5"
+    LDX #0 : LDY #20
+.of_4
+    LDA ok_m_count,X : STA okmbuf,X : INX : DEY : BPL of_4
+    LDA okparts : LDX #0
+.of_5
+    LSR A : BCC of_6 : INX
+.of_6
+    CMP #0 : BNE of_5
+    TXA : CLC : ADC #48 : STA okmbuf+11        \ ("0")
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(okmbuf) : LDY #HI(okmbuf) : JMP setmsg
+
+\ all five fitted: it goes; the okupas get on
+.okfixed
+    LDY okent+4 : CPY #&FF : BEQ fx1
+    LDA OTYPE,Y : CMP #OB_WRECK : BNE fx1
+    LDA #OB_CAR : STA OTYPE,Y : LDA #0 : STA OLOCK,Y
+.fx1
+    LDA #MOKBOARD : STA mstep
+    LDA #SFX_JOB : JSR sfx
+    LDX #LO(ok_m_runs) : LDY #HI(ok_m_runs) : JMP setmsg
+
+\ ---------------------------------------------------------------------------
+\ MOKBOARD: the okupas walk to the bus and get on; then you get in
+\ ---------------------------------------------------------------------------
+.okboard
+    LDX #NM_BUS : JSR setname
+    LDA #BUSX : STA jx : LDA #BUSY : STA jy
+    \ where the bus is: its object, or you, in it
+    LDA mode : BEQ ob0
+    LDA pcol : CMP #BUSCOL : BNE ob0
+    LDA okgone : ORA #16 : STA okgone         \ (out of the yard now)
+    LDA pxl : STA wtxl : LDA pxh : STA wtxh
+    LDA pyl : STA wtyl : LDA pyh : STA wtyh
+    JMP ob1
+.ob0
+    LDY okent+4 : CPY #&FF : BEQ ob9
+    LDX #4 : JSR okis : BCS ob9
+    LDA OXL,Y : STA wtxl : LDA OXH,Y : STA wtxh
+    LDA OYL,Y : STA wtyl : LDA OYH,Y : STA wtyh
+.ob1
+    LDX #1 : JSR okwalk
+    LDX #2 : JSR okwalk
+    LDA okgone : AND #6 : CMP #6 : BNE ob9
+    \ both on: once you're in it too, off you go
+    LDA mode : BEQ ob8
+    LDA pcol : CMP #BUSCOL : BNE ob8
+    LDA #MOKDRIVE : STA mstep
+    JSR okpepe
+    LDA #SFX_JOB : JSR sfx
+    LDX #LO(ok_m_go) : LDY #HI(ok_m_go) : JMP setmsg
+.ob8
+    LDA msgt : BNE ob9
+    LDX #LO(ok_m_allon) : LDY #HI(ok_m_allon) : JMP setmsg
+.ob9
+    RTS
+\ okupa X walks to the bus (wtx, wty): there, he's on
+.okwalk
+    LDA okgone : AND okbit,X : BNE ow9
+    LDY okent,X : CPY #&FF : BEQ ow_on        \ (not about: on already)
+    LDA OTYPE,Y : CMP #OB_WALKER : BNE ow_on0
+    STX errx
+    TYA : TAX : JSR dwalk
+    LDX errx : BCC ow9
+    LDY okent,X
+.ow_on0
+    LDA OTYPE,Y : CMP #OB_WALKER : BNE ow_on
+    LDA #OB_NONE : STA OTYPE,Y
+.ow_on
+    LDA #&FF : STA okent,X
+    LDA okbit,X : ORA okgone : STA okgone
+.ow9
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ MOKDRIVE: out to the Ibiza road
+\ ---------------------------------------------------------------------------
+.okdrive
+    LDX #NM_IBIZA : JSR setname
+    LDA #EDGEX : STA jx : LDA #EDGEY : STA jy
+    LDA mode : BEQ od_out
+    LDA pcol : CMP #BUSCOL : BNE od_out
+    LDA #EDGEX : LDY #EDGEY : JSR near2 : BCC P%+5 : JMP od9
+    \ there: they're off down the road to Ibiza, and you're on the kerb
+    LDA #0 : STA mode : STA ps : STA pfrm : STA pdmg : STA pjob
+    \ (SHIFT-f9, the skip key, comes in here too)
+.okskip
+    LDA #31 : STA okparts : LDA #0 : STA okheld
+    LDA #2 : STA okstate
+    LDA #0 : STA okgone
+    LDA #&FF : STA okent+4
+    JSR okfindbus : BCS od_d1                 \ (none left about)
+    LDA #OB_NONE : STA OTYPE,Y
+.od_d1
+    LDA #LO(OKPAY) : LDY #HI(OKPAY) : JSR paid
+    LDA #LO(OKPAY) : STA tmp : LDA #HI(OKPAY) : STA tmp2
+    JSR choff
+    LDA #SFX_PROMO : JSR sfx
+    LDX #LO(ok_m_gone) : LDY #HI(ok_m_gone) : JMP costmsg
+.od_out
+    \ out of the bus: back in (the arrow at it), if it's still about
+    LDY #NOBJ-1
+.od1
+    LDA OTYPE,Y : CMP #OB_CAR : BNE od2
+    LDA OCOL,Y : CMP #BUSCOL : BEQ od3
+.od2
+    DEY : BNE od1
+    \ gone: wrecked, or left too far behind.  It's back in the yard
+    LDA okgone : AND #&E9 : STA okgone        \ (the okupas off it, the bus back)
+    LDX #LO(ok_m_lost) : LDY #HI(ok_m_lost) : JMP okfail
+.od3
+    LDA OXH,Y : SEC : SBC #XMARGIN : STA jx
+    LDA OYH,Y : SEC : SBC #MARGIN : STA jy
+    LDX #NM_BUS : JSR setname
+    LDA msgt : BNE od9
+    LDX #LO(ok_m_back) : LDY #HI(ok_m_back) : JMP setmsg
+.od9
+    RTS
+OKPAY = 2000
+
+.ok_m_call   EQUS "PEPITA: TO THE FINCA", 0
+.ok_m_parts  EQUS "FIX THE BUS: 5 PARTS", 0
+.ok_m_more   EQUS "PEPITA: THE PARTS!  ", 0
+.ok_m_locked EQUS "LOCKED: A CROWBAR?  ", 0
+.ok_m_bar    EQUS "PEPITA: A CROWBAR   ", 0
+.ok_m_bought EQUS "BATTERY: 200 PAID   ", 0
+.ok_m_lifted EQUS "LIFTED A BATTERY!   ", 0
+.ok_m_tyres  EQUS "TYRES OFF THE HEAP  ", 0
+.ok_m_forced EQUS "FORCED THE LOCK-UP! ", 0
+.ok_m_patrol EQUS "A PATROL SAW YOU!   ", 0
+.ok_m_pepe   EQUS "PEPE! ON HIS TRACTOR", 0
+.ok_m_count  EQUS "BUS PARTS: 0 OF 5   ", 0
+.ok_m_runs   EQUS "THE BUS RUNS!       ", 0
+.ok_m_nogo   EQUS "IT WON'T START...   ", 0
+.ok_m_allon  EQUS "ALL ON: GET IN!     ", 0
+.ok_m_go     EQUS "TO THE IBIZA ROAD!  ", 0
+.ok_m_back   EQUS "BACK IN THE BUS!    ", 0
+.ok_m_lost   EQUS "THE BUS: GONE!      ", 0
+.ok_m_gone   EQUS "BUS GONE! PEPE `", 0

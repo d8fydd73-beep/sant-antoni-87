@@ -1,0 +1,711 @@
+\ ===========================================================================
+\ Sant Antoni '87, bank E: the club money (Xavi, who runs Es Paraiso's
+\ nights for Monsieur Laurent).  Once Mariano's own missions are done he
+\ puts you in front of them: Xavi stands at Es Paraiso's door, and walking
+\ up to him there, on foot, gives the next job:
+\  1 THE DJ: the DJ's off the Ibiza road at the edge of town - get him to
+\    the club before the doors open
+\  2 THE RACE: a bet - round the town's four corners in a car and back to
+\    the door against the clock
+\  3 THE GUEST: Monsieur Laurent's guest at a villa out west - to Glory's
+\    without a scratch
+\  4 THE COP CAR (test 32): a police car in a lock-up, locked - get it to
+\    the door; respray it and Xavi's no use for it.  The patrols take it
+\    for one of theirs until you give yourself away
+\  5 THE TAKINGS: the night's cash, in your pocket, to the bank in a
+\    minute - and somebody's tipped off the police
+\  6 THE LEDGER: Glory's books, in the safe behind its door - the safe
+\    (the heists' lock game), then back to Xavi with them
+\ The steps are mstep 31 on (MCL0).
+\ ===========================================================================
+MCDJ = MCL0 : MCDJGO = MCL0+1 : MCRACE = MCL0+2 : MCRACEGO = MCL0+3
+MCGUEST = MCL0+4 : MCGUESTGO = MCL0+5
+MCPOL = MCL0+6 : MCPOLGO = MCL0+7 : MCTAKE = MCL0+8 : MCTAKEGO = MCL0+9
+MCBOOK = MCL0+10 : \ MCBOOKGO = MCL0+11 (defs87: bank C's lock game knows it)
+MCBOOKBK = MCL0+12
+\ (test 33) the takeover night, then away from Cala Salada
+MCNIGHT = MCL0+13 : MCN2 = MCL0+14 : MCN2GO = MCL0+15 : MCN3 = MCL0+16 : MCN3GO = MCL0+17
+MCSAIL = MCL0+18 : MCSAILGO = MCL0+19
+NIGHTTIME = 240                        \ seconds till dawn
+PRICE = 20000                          \ (test 33.3) Glory's: banked first - the jobs pay for it
+BANKL = &1060                          \ (bank B's bankl: what's in the bank)
+COVEX = 35 : COVEY = 7                 \ Cala Salada's beach
+BOATX = 35 : BOATY = 5                 \ ... and the boat, just off it
+ASSERT MCBOOKGO = MCL0+11
+LOCKX = 34 : LOCKY = 129               \ the police car: outside the lock-up's door (34,130)
+BANKX = 58 : BANKY = 137               \ the bank
+TAKETIME = 60 : SAFETIME = 20          \ seconds
+XAVX = 97 : XAVY = 157                 \ Xavi, outside Es Paraiso
+DOORX = 97 : DOORY = 158               \ Es Paraiso's door
+GLOX = 90 : GLOY = 151                 \ Glory's door
+DJX = 103 : DJY = 128                  \ where the Ibiza road comes into town
+GUX = 23 : GUY = 101                   \ the villa out west
+DJTIME = 30 : RACETIME = 45            \ seconds
+errx = &1086 : erry = &1087               \ (scratch, as bank D's)
+NCLUB = 6                              \ missions so far
+TRUSTCL = 40                           \ the club money's trust when you first meet Xavi
+CLGANG = 2                             \ (their gang number: trust+2, gmet bit 2)
+
+.cltrust EQUB 0, 50, 55, 60, 65, 70
+.clstep  EQUB MCDJ, MCRACE, MCGUEST, MCPOL, MCTAKE, MCBOOK
+.clpayl  EQUB LO(800), LO(1000), LO(1500), LO(1200), LO(1500), LO(2000)
+.clpayh  EQUB HI(800), HI(1000), HI(1500), HI(1200), HI(1500), HI(2000)
+.clmsgl  EQUB LO(cl_m_dj), LO(cl_m_race), LO(cl_m_guest), LO(cl_m_pol), LO(cl_m_take), LO(cl_m_book)
+.clmsgh  EQUB HI(cl_m_dj), HI(cl_m_race), HI(cl_m_guest), HI(cl_m_pol), HI(cl_m_take), HI(cl_m_book)
+\ the race: the four corners, then the door
+.cptx EQUB 97, 66, 66, 90, DOORX      \ (test 32: the pavement on the inside
+.cpty EQUB 128, 128, 153, 153, DOORY    \  corner of each junction - it flashes)
+
+\ the panel's name (8 characters at X in cnames)
+.setname
+    LDY #0
+.cl_sn1
+    LDA cnames,X : STA mname,Y
+    INX : INY : CPY #8 : BNE cl_sn1
+    RTS
+.cnames
+    EQUS "XAVI    "                          \ 0
+    EQUS "THE DJ  "                          \ 8
+    EQUS "PARAISO "                          \ 16
+    EQUS "CHECKPT "                          \ 24
+    EQUS "GUEST   "                          \ 32
+    EQUS "GLORY'S "                          \ 40
+    EQUS "LOCK-UP "                          \ 48
+    EQUS "COP CAR "                          \ 56
+    EQUS "THE BANK"                          \ 64
+    EQUS "XAVI    "                          \ 72
+    EQUS "LAURENT "                          \ 80
+    EQUS "CALA SAL"                          \ 88
+    EQUS "OPEN SEA"                          \ 96
+NC_XAVI = 0 : NC_DJ = 8 : NC_PAR = 16 : NC_CP = 24 : NC_GUEST = 32 : NC_GLO = 40
+NC_LOCK = 48 : NC_COP = 56 : NC_BANK = 64 : NC_LAUR = 80 : NC_COVE = 88 : NC_SEA = 96
+
+\ a person standing at (X, Y), facing south, in the slot at (src) - put
+\ there once you're within 10 squares and out of sight of the spot (slot
+\ &FF: not there).  Carry clear while they're standing there.
+.cperson
+    STX errx : STY erry
+    LDY #0 : LDA (src),Y : CMP #&FF : BEQ cl_pe1
+    TAY : LDA OTYPE,Y : CMP #OB_WALKER : BNE cl_pe8
+    LDA OPLAN,Y : CMP #&FE : BNE cl_pe8
+    CLC : RTS
+.cl_pe8
+    LDA #&FF : LDY #0 : STA (src),Y         \ (gone: run off, hurt - another)
+    SEC : RTS
+.cl_pe1
+    LDA errx : SEC : SBC ptx : JSR absa : CMP #10 : BCS cl_pe9
+    LDA erry : SEC : SBC pty : JSR absa : CMP #10 : BCS cl_pe9
+    JSR freeslot : BCS cl_pe9
+    TYA : LDY #0 : STA (src),Y : TAY
+    LDA #OB_WALKER : STA OTYPE,Y
+    LDX errx : LDA erry : JSR dstand
+    LDA #4 : STA OH,Y
+    LDA #0 : STA OSPD,Y : STA OTIM,Y : STA OFRM,Y
+    LDA #&FE : STA OPLAN,Y
+.cl_pe9
+    SEC : RTS
+
+\ ---------------------------------------------------------------------------
+\ no job going (story 2): Xavi at Es Paraiso's door, once Mariano's done
+.cl_xqr
+    SEC : RTS
+.xaviq
+    LDA mchain : CMP #4 : BCC cl_xqr
+    LDA #LO(xslot) : STA src : LDA #HI(xslot) : STA src+1
+    LDX #XAVX : LDY #XAVY : JSR cperson : BCS cl_xqr
+    \ beside him, on foot
+    LDA mode : BNE cl_xqr
+    LDA #XAVX : LDY #XAVY : JSR near2 : BCC P%+5 : JMP cl_xq8
+    LDA eaway : BNE P%+5 : JMP cl_xq9                   \ (walk off and back for the next)
+    LDA #CLGANG : JSR hostile : BCC P%+5 : JMP cl_xq9
+    LDA gmet : AND #4 : BNE cl_xq1
+    \ the first time: you've met the club money
+    LDA gmet : ORA #4 : STA gmet
+    LDA #TRUSTCL : STA trust+CLGANG
+.cl_xq1
+    LDX cchain : CPX #NCLUB : BCS cl_xq7
+    LDA trust+CLGANG : CMP cltrust,X : BCC cl_xq6
+    \ the next job
+    LDA clstep,X : STA mstep
+    LDA #0 : STA mtim : STA msub : STA mcnt : STA eaway : STA cpt
+    LDA #&FF : STA mslot : STA mslot+1 : STA mslot+2 : STA ccar
+    LDA #1 : STA story
+    LDA #SFX_JOB : JSR sfx
+    LDX cchain : LDA clmsgl,X : PHA : LDA clmsgh,X : TAY : PLA : TAX
+    JSR setmsg
+    CLC : RTS
+.cl_xq6
+    LDA #0 : STA eaway
+    LDX #LO(cl_m_later) : LDY #HI(cl_m_later) : JSR setmsg
+    SEC : RTS
+.cl_xq7
+    LDA #0 : STA eaway
+    \ (test 33) all six done: the takeover night; then the boat
+    LDA cchain : CMP #NCLUB : BNE cl_xq7b
+    \ (test 33.3) Glory's costs PRICE, out of the bank - once (33.4: gmet
+    \ bit 3 says it's paid, so a bust on the night doesn't cost it again)
+    LDA gmet : AND #8 : BNE cl_xq7q
+    LDA BANKL : CMP #LO(PRICE) : LDA BANKL+1 : SBC #HI(PRICE) : BCS cl_xq7p
+    LDX #LO(cl_m_price) : LDY #HI(cl_m_price) : JSR setmsg
+    SEC : RTS
+.cl_xq7p
+    LDA BANKL : SEC : SBC #LO(PRICE) : STA BANKL
+    LDA BANKL+1 : SBC #HI(PRICE) : STA BANKL+1
+    LDA gmet : ORA #8 : STA gmet
+.cl_xq7q
+    LDA #MCNIGHT : STA mstep
+    LDA #NIGHTTIME : STA mtim : LDA #0 : STA msub
+    LDA #3 : STA tmp : JSR chstars           \ (the whole town knows)
+    LDX #LO(cl_m_night) : LDY #HI(cl_m_night)
+    JMP cl_xq7s
+.cl_xq7b
+    CMP #NCLUB+1 : BNE cl_xq7c
+    LDA #MCSAIL : STA mstep                  \ (the boat's still waiting)
+    LDX #LO(cl_m_boat) : LDY #HI(cl_m_boat)
+.cl_xq7s
+    LDA #0 : STA cpt
+    LDA #&FF : STA mslot : STA ccar
+    LDA #1 : STA story
+    TXA : PHA : TYA : PHA
+    LDA #SFX_JOB : JSR sfx
+    PLA : TAY : PLA : TAX : JSR setmsg
+    CLC : RTS
+.cl_xq7c
+    LDX #LO(cl_m_ours) : LDY #HI(cl_m_ours) : JSR setmsg
+    SEC : RTS
+.cl_xq8
+    LDA #1 : STA eaway
+.cl_xq9
+    SEC : RTS
+
+\ gone wrong: off, try again next time you see Xavi (message at X, Y)
+.clfail
+    TXA : PHA : TYA : PHA
+    JSR cltakeoff
+    JSR choff
+    JSR clgone
+    LDA #SFX_NO : JSR sfx
+    PLA : TAY : PLA : TAX : JMP setmsg
+\ the person you were fetching (mslot): gone
+.clgone
+    LDY mslot : CPY #NOBJ : BCS cl_gn9
+    LDA OTYPE,Y : CMP #OB_WALKER : BNE cl_gn9
+    LDA #OB_NONE : STA OTYPE,Y
+.cl_gn9
+    LDA #&FF : STA mslot
+    RTS
+\ done: paid, trusted, the next one
+.cldone
+    LDA mstep : CMP #MCNIGHT : BCC cl_cd1    \ (the skip key, on the last night)
+    CMP #MCSAIL : BCC P%+5 : JMP theend
+    JMP ndawn
+.cl_cd1
+    JSR cltakeoff                            \ (the takings: paid in)
+    LDX cchain
+    LDA clpayl,X : STA tmp : LDA clpayh,X : STA tmp2
+    LDA tmp : LDY tmp2 : JSR paid
+    LDX #CLGANG : LDA #10 : JSR trustup
+    LDX #CLGANG : JSR rivals                 \ (test 32: the others a little cooler)
+    INC cchain
+    JSR choff
+    LDA #SFX_JOB : JSR sfx
+    LDX #LO(cl_m_paid) : LDY #HI(cl_m_paid) : JMP costmsg
+
+\ every frame while one's on (A = mstep)
+.club
+    CMP #MCDJ : BNE cl_c1
+    JMP cdj
+.cl_c1
+    CMP #MCDJGO : BNE cl_c2
+    JMP cdjgo
+.cl_c2
+    CMP #MCRACE : BNE cl_c3
+    JMP crace
+.cl_c3
+    CMP #MCRACEGO : BNE cl_c4
+    JMP cracego
+.cl_c4
+    CMP #MCGUEST : BNE cl_c5
+    JMP cguest
+.cl_c5
+    CMP #MCGUESTGO : BNE cl_c6
+    JMP cguestgo
+.cl_c6
+    CMP #MCPOL : BNE cl_c7
+    JMP cpol
+.cl_c7
+    CMP #MCPOLGO : BNE cl_c8
+    JMP cpolgo
+.cl_c8
+    CMP #MCTAKE : BNE cl_c9
+    JMP ctake
+.cl_c9
+    CMP #MCTAKEGO : BNE cl_c10
+    JMP ctakego
+.cl_c10
+    CMP #MCBOOK : BNE cl_c11
+    JMP cbook
+.cl_c11
+    CMP #MCBOOKGO : BNE cl_c12
+    JMP cbookgo
+.cl_c12
+    CMP #MCBOOKBK : BNE cl_c13
+    JMP cbookbk
+.cl_c13
+    CMP #MCSAIL : BCC cl_c14
+    BNE P%+5 : JMP csail
+    JMP csailgo
+.cl_c14
+    JMP cnight
+
+\ someone to pick up at (X, Y): standing there (mslot); in a car, stop
+\ beside them and they get in.  Carry clear once they're in.
+.cpickup
+    STX tmp3 : STY tmp2
+    LDA #LO(mslot) : STA src : LDA #HI(mslot) : STA src+1
+    JSR cperson : BCS cl_pu9
+    LDA mode : BEQ cl_pu9
+    LDA tmp3 : LDY tmp2 : JSR near2 : BCS cl_pu9
+    JSR hbstill : BCS cl_pu9
+    JSR clgone                               \ (in the car now)
+    CLC : RTS
+.cl_pu9
+    SEC : RTS
+\ at (A, Y) and stopped?  carry clear if so
+.cthere
+    JSR near2 : BCS cl_th9
+    JSR hbstill
+.cl_th9
+    RTS
+
+\ 1: the DJ, where the Ibiza road comes in
+.cdj
+    LDX #NC_DJ : JSR setname
+    LDA #DJX : STA jx : LDA #DJY : STA jy
+    LDX #DJX : LDY #DJY : JSR cpickup : BCS cl_dj9
+    LDA #MCDJGO : STA mstep
+    LDA #DJTIME : STA mtim : LDA #0 : STA msub
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(cl_m_djin) : LDY #HI(cl_m_djin) : JMP setmsg
+.cl_dj9
+    RTS
+.cdjgo
+    LDX #NC_PAR : JSR setname
+    LDA #DOORX : STA jx : LDA #DOORY : STA jy
+    JSR clock : BCC cl_dg1
+    LDX #LO(cl_m_late) : LDY #HI(cl_m_late) : JMP clfail
+.cl_dg1
+    LDA mode : BNE cl_dg2
+    LDX #LO(cl_m_djout) : LDY #HI(cl_m_djout) : JMP clfail
+.cl_dg2
+    LDA #DOORX : LDY #DOORY : JSR cthere : BCS cl_dg9
+    JMP cldone
+.cl_dg9
+    RTS
+
+\ 2: the race - in a car at the door, and the clock starts
+.crace
+    LDX #NC_PAR : JSR setname
+    LDA #DOORX : STA jx : LDA #DOORY : STA jy
+    LDA mode : BEQ cl_rc9
+    LDA #DOORX : LDY #DOORY : JSR cthere : BCS cl_rc9
+    LDA #MCRACEGO : STA mstep
+    LDA #0 : STA cpt : STA msub
+    LDA #RACETIME : STA mtim
+    LDA #SFX_JOB : JSR sfx
+    LDX #LO(cl_m_go) : LDY #HI(cl_m_go) : JMP setmsg
+.cl_rc9
+    RTS
+.cracego
+    LDX #NC_CP : JSR setname
+    LDX cpt : CPX #4 : BCC P%+7
+    LDX #NC_PAR : JSR setname
+    LDX cpt : LDA cptx,X : STA jx : LDA cpty,X : STA jy
+    JSR clock : BCC cl_rg1
+    LDX #LO(cl_m_slow) : LDY #HI(cl_m_slow) : JMP clfail
+.cl_rg1
+    LDA mode : BNE cl_rg2
+    LDX #LO(cl_m_onfoot) : LDY #HI(cl_m_onfoot) : JMP clfail
+.cl_rg2
+    LDA jx : LDY jy : JSR near2 : BCS cl_rg9
+    INC cpt : LDA cpt : CMP #5 : BCS cl_rg8
+    LDA #SFX_BEEP : JSR sfx
+    LDX cpt : LDA cl_cpl-1,X : LDY cl_cph-1,X : TAX : JMP setmsg
+.cl_rg8
+    JMP cldone
+.cl_rg9
+    RTS
+
+\ 3: the guest - from the villa out west to Glory's, not a scratch
+.cguest
+    LDX #NC_GUEST : JSR setname
+    LDA #GUX : STA jx : LDA #GUY : STA jy
+    LDX #GUX : LDY #GUY : JSR cpickup : BCS cl_gu9
+    LDA #MCGUESTGO : STA mstep
+    LDA lastcar : STA ccar : LDA pdmg : STA cdmg
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(cl_m_gin) : LDY #HI(cl_m_gin) : JMP setmsg
+.cl_gu9
+    RTS
+.cguestgo
+    LDX #NC_GLO : JSR setname
+    LDA #GLOX : STA jx : LDA #GLOY : STA jy
+    LDA mode : BEQ cl_gg1
+    LDA lastcar : CMP ccar : BNE cl_gg1
+    LDA pdmg : SEC : SBC cdmg : BCC cl_gg2
+    CMP #3 : BCC cl_gg2
+    LDX #LO(cl_m_hurt) : LDY #HI(cl_m_hurt) : JMP clfail
+.cl_gg1
+    LDX #LO(cl_m_gout) : LDY #HI(cl_m_gout) : JMP clfail
+.cl_gg2
+    LDA #GLOX : LDY #GLOY : JSR cthere : BCS cl_gg9
+    JMP cldone
+.cl_gg9
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ 4: the police car - in the lock-up off the West End, locked
+.cpol
+    LDX #NC_LOCK : JSR setname
+    LDA #LOCKX : STA jx : LDA #LOCKY : STA jy
+    LDA mslot : CMP #&FF : BNE cl_po2
+    LDA #0 : STA tmp3
+    LDA #COPCOL : LDX #LOCKX : LDY #LOCKY : JSR hbcar
+    LDY mslot : CPY #&FF : BEQ cl_po9
+    LDA #1 : STA OLOCK,Y                     \ (locked: pick it)
+    LDA #4 : STA OH,Y                        \ (nose out of the door, south)
+    LDX #LO(cl_m_polis) : LDY #HI(cl_m_polis) : JMP setmsg
+.cl_po2
+    LDY mslot : LDA OTYPE,Y : CMP #OB_CAR : BEQ cl_po3
+    LDA mode : BEQ cl_po8
+    LDA lastcar : CMP mslot : BNE cl_po8
+    \ in it
+    STA ccar
+    LDA #MCPOLGO : STA mstep
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(cl_m_polin) : LDY #HI(cl_m_polin) : JMP setmsg
+.cl_po3
+    RTS
+.cl_po8
+    LDX #LO(cl_m_pollost) : LDY #HI(cl_m_pollost) : JMP clfail
+.cl_po9
+    RTS
+.cpolgo
+    LDX #NC_PAR : JSR setname
+    LDA #DOORX : STA jx : LDA #DOORY : STA jy
+    LDA mode : BEQ cl_pg5
+    LDA lastcar : CMP ccar : BNE cl_pg5
+    \ in it: still a police car?
+    LDA pcol : CMP #COPCOL : BEQ cl_pg2
+    LDX #LO(cl_m_sprayed) : LDY #HI(cl_m_sprayed) : JMP clfail
+.cl_pg2
+    LDA #DOORX : LDY #DOORY : JSR cthere : BCS cl_pg9
+    JMP cldone
+.cl_pg5
+    \ out of it: back to it, wherever it is (gone: off)
+    LDY ccar : LDA OTYPE,Y : CMP #OB_CAR : BNE cl_pg8
+    LDA OXH,Y : SEC : SBC #XMARGIN : STA jx
+    LDA OYH,Y : SEC : SBC #MARGIN : STA jy
+    LDX #NC_COP : JSR setname
+    LDA OCOL,Y : CMP #COPCOL : BEQ cl_pg9
+    LDX #LO(cl_m_sprayed) : LDY #HI(cl_m_sprayed) : JMP clfail
+.cl_pg8
+    LDX #LO(cl_m_pollost) : LDY #HI(cl_m_pollost) : JMP clfail
+.cl_pg9
+    RTS
+
+\ 5: the takings - in your pocket, to the bank in a minute; tipped off
+.ctake
+    LDX #NC_PAR : JSR setname
+    LDA #DOORX : STA jx : LDA #DOORY : STA jy
+    LDA #0 : JSR invfind : BCC cl_tk1
+    LDA msgt : BNE cl_tk9
+    LDX #LO(cl_m_noroom) : LDY #HI(cl_m_noroom) : JMP setmsg
+.cl_tk1
+    LDA #IT_CASH : STA inv,X
+    LDA #MCTAKEGO : STA mstep
+    LDA #TAKETIME : STA mtim : LDA #0 : STA msub
+    LDA #2 : STA tmp : JSR chstars           \ (somebody's talked)
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(cl_m_tipped) : LDY #HI(cl_m_tipped) : JMP setmsg
+.cl_tk9
+    RTS
+.ctakego
+    LDX #NC_BANK : JSR setname
+    LDA #BANKX : STA jx : LDA #BANKY : STA jy
+    LDA #IT_CASH : JSR invfind : BCC cl_tg1
+    LDX #LO(cl_m_lostcash) : LDY #HI(cl_m_lostcash) : JMP clfail
+.cl_tg1
+    JSR clock : BCC cl_tg2
+    LDX #LO(cl_m_banklate) : LDY #HI(cl_m_banklate) : JMP clfail
+.cl_tg2
+    LDA #BANKX : LDY #BANKY : JSR cthere : BCS cl_tg9
+    JSR cltakeoff
+    JSR clockoff
+    JMP cldone
+.cl_tg9
+    RTS
+\ the takings off you (paid in, or the job's off)
+.cltakeoff
+    LDA mstep : CMP #MCTAKEGO : BNE cl_to9
+    LDA #IT_CASH : JSR invfind : BCS cl_to9
+    LDA #0 : STA inv,X
+.cl_to9
+    RTS
+
+\ 6: the ledger - Glory's safe, on foot at its door; then back to Xavi
+.cbook
+    LDX #NC_GLO : JSR setname
+    LDA #GLOX : STA jx : LDA #GLOY : STA jy
+    LDA mode : BNE cl_bk9
+    LDA #GLOX : LDY #GLOY : JSR near2 : BCS cl_bk9
+    \ at the door: the safe (bank C's lock game, as long as SAFETIME)
+    LDA #LO(SAFETIME*25) : STA hwait : LDA #HI(SAFETIME*25) : STA hwait+1
+    LDA #0 : STA saferes
+    LDA #1 : STA safereq
+    LDA #MCBOOKGO : STA mstep
+.cl_bk9
+    RTS
+.cbookgo
+    LDA saferes : CMP #1 : BEQ cl_bg1
+    CMP #2 : BEQ cl_bg2
+    \ walked off from it: start again at the door
+    LDA lpobj : CMP #&FE : BEQ cl_bg9
+    LDA safereq : BNE cl_bg9
+    LDA #MCBOOK : STA mstep
+.cl_bg9
+    RTS
+.cl_bg1
+    LDA #0 : STA saferes
+    LDA #MCBOOKBK : STA mstep
+    LDA #SFX_JOB : JSR sfx
+    LDX #LO(cl_m_gotbook) : LDY #HI(cl_m_gotbook) : JMP setmsg
+.cl_bg2
+    LDA #0 : STA saferes
+    LDA #3 : STA tmp : JSR chstars           \ (the alarm)
+    LDX #LO(cl_m_alarm) : LDY #HI(cl_m_alarm) : JMP clfail
+.cbookbk
+    LDX #NC_PAR : JSR setname
+    LDA #XAVX : STA jx : LDA #XAVY : STA jy
+    LDA #XAVX : LDY #XAVY : JSR near2 : BCS cl_bb9
+    JMP cldone
+.cl_bb9
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ (test 33) the takeover night: three jobs for Glory's before dawn, the
+\ police out in force; then at dawn Glory's is yours, and a boat waits at
+\ Cala Salada
+\ ---------------------------------------------------------------------------
+.cnight
+    PHA
+    JSR clock : BCC cl_ni1
+    PLA
+    LDX #LO(cl_m_dawnlate) : LDY #HI(cl_m_dawnlate) : JMP clfail
+.cl_ni1
+    PLA
+    CMP #MCNIGHT : BNE cl_ni2
+    \ 1: Glory's bouncers - to the door, on foot or in a car
+    LDX #NC_GLO : JSR setname
+    LDA #GLOX : STA jx : LDA #GLOY : STA jy
+    LDA #GLOX : LDY #GLOY : JSR near2 : BCS cl_ni9
+    LDA #MCN2 : STA mstep
+    LDA #&FF : STA mslot
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(cl_m_n2) : LDY #HI(cl_m_n2) : JMP setmsg
+.cl_ni9
+    RTS
+.cl_ni2
+    CMP #MCN2 : BNE cl_ni3
+    \ 2: Monsieur Laurent, from the villa
+    LDX #NC_LAUR : JSR setname
+    LDA #GUX : STA jx : LDA #GUY : STA jy
+    LDX #GUX : LDY #GUY : JSR cpickup : BCS cl_ni9
+    LDA #MCN2GO : STA mstep
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(cl_m_n2in) : LDY #HI(cl_m_n2in) : JMP setmsg
+.cl_ni3
+    CMP #MCN3 : BNE cl_ni4
+    \ 3: the DJ, off the Ibiza road
+    LDX #NC_DJ : JSR setname
+    LDA #DJX : STA jx : LDA #DJY : STA jy
+    LDX #DJX : LDY #DJY : JSR cpickup : BCS cl_ni9
+    LDA #MCN3GO : STA mstep
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(cl_m_n3in) : LDY #HI(cl_m_n3in) : JMP setmsg
+.cl_ni4
+    \ (MCN2GO, MCN3GO) to Glory's door in the car
+    PHA
+    LDX #NC_GLO : JSR setname
+    LDA #GLOX : STA jx : LDA #GLOY : STA jy
+    PLA
+    LDX mode : BNE cl_ni5
+    LDX #LO(cl_m_nout) : LDY #HI(cl_m_nout) : JMP clfail
+.cl_ni5
+    PHA
+    LDA #GLOX : LDY #GLOY : JSR cthere
+    PLA : BCC P%+5 : JMP cl_ni9
+    CMP #MCN3GO : BEQ ndawn
+    LDA #MCN3 : STA mstep
+    LDA #&FF : STA mslot
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(cl_m_n3) : LDY #HI(cl_m_n3) : JMP setmsg
+\ dawn: Glory's is yours - paid, the police called off; the boat's next
+.ndawn
+    JSR clockoff
+    LDA #0 : STA wanted
+    LDA #LO(5000) : LDY #HI(5000) : JSR paid
+    LDX #CLGANG : LDA #10 : JSR trustup
+    LDA #NCLUB+1 : STA cchain
+    LDA #MCSAIL : STA mstep
+    LDA #0 : STA cpt
+    LDA #&FF : STA mslot : STA ccar
+    LDA #SFX_JOB : JSR sfx
+    LDX #LO(cl_m_dawn) : LDY #HI(cl_m_dawn) : JMP setmsg
+
+\ the boat at Cala Salada: off the beach; get on it
+.csail
+    LDX #NC_COVE : JSR setname
+    LDA #COVEX : STA jx : LDA #COVEY : STA jy
+    LDA cpt : BNE cl_sa1
+    LDA msgt : BNE cl_sa1
+    INC cpt
+    LDX #LO(cl_m_boat) : LDY #HI(cl_m_boat) : JMP setmsg
+.cl_sa1
+    LDY mslot : CPY #&FF : BEQ cl_sa2
+    LDA OTYPE,Y : CMP #OB_CAR : BEQ cl_sa3
+    LDA #&FF : STA mslot                     \ (gone: another)
+.cl_sa2
+    LDA #0 : STA tmp3
+    LDA #BOATCOL : LDX #BOATX : LDY #BOATY : JSR hbcar
+    LDY mslot : CPY #&FF : BEQ cl_sa9
+    LDX #LO(cl_m_boatis) : LDY #HI(cl_m_boatis) : JMP setmsg
+.cl_sa3
+    LDA mode : BEQ cl_sa9
+    LDA lastcar : CMP mslot : BNE cl_sa9
+    LDA #MCSAILGO : STA mstep
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(cl_m_sea) : LDY #HI(cl_m_sea) : JMP setmsg
+.cl_sa9
+    RTS
+\ ... and out to sea, north off the map: the end
+.csailgo
+    LDX #NC_SEA : JSR setname
+    LDA #COVEX : STA jx : LDA #0 : STA jy
+    LDA mode : BEQ cl_sg1
+    LDA lastcar : CMP mslot : BEQ cl_sg2
+.cl_sg1
+    LDA #MCSAIL : STA mstep                  \ (off it: back to it)
+    RTS
+.cl_sg2
+    LDA pty : CMP #3 : BCC theend
+    RTS
+
+\ ---------------------------------------------------------------------------
+\ THE END: the game stops for it (as the status screen), then f0 to go on
+\ round the town as before
+\ ---------------------------------------------------------------------------
+.theend
+    LDA #NCLUB+2 : STA cchain
+    JSR choff
+    LDA #0 : STA wanted
+    JSR bhush
+    LDX #LO(ga_m_stat) : LDY #HI(ga_m_stat) : JSR setmsg
+    JSR bhud : JSR bhudflush : JSR bhudflush : JSR bhudflush
+    LDA #&30 : STA scr+1 : LDA #0 : STA scr : TAY
+.cl_te0
+    STA (scr),Y : INY : BNE cl_te0
+    INC scr+1 : LDX scr+1 : CPX #&80 : BNE cl_te0
+    LDA #2 : LDX #6 : LDY #3 : JSR tstr : EQUS "THE END", 0
+    LDA #6 : LDX #1 : LDY #7 : JSR tstr : EQUS "AT DAWN YOU SAILED", 0
+    LDA #8 : LDX #1 : LDY #7 : JSR tstr : EQUS "OUT OF CALA SALADA", 0
+    LDA #11 : LDX #1 : LDY #5 : JSR tstr : EQUS "GLORY'S IS YOURS,", 0
+    LDA #13 : LDX #1 : LDY #5 : JSR tstr : EQUS "AND SANT ANTONI.", 0
+    LDA #16 : LDX #1 : LDY #2 : JSR tstr : EQUS "YOU MADE `", 0
+    JSR tmoney
+    LDA #20 : LDX #1 : LDY #6 : JSR tstr : EQUS "THANKS FOR PLAYING", 0
+    LDA #22 : LDX #1 : LDY #6 : JSR tstr : EQUS "SANT ANTONI '87", 0
+    LDA #SFX_PROMO : JSR sfx
+    \ f0 (up, down, up) to go on
+.cl_te1
+    JSR dframe : JSR f0q : BEQ cl_te1
+.cl_te2
+    JSR dframe : JSR f0q : BNE cl_te2
+.cl_te3
+    JSR dframe : JSR f0q : BEQ cl_te3
+    LDA #&40 : ORA invk : STA invk
+    LDA #&FF : STA hudf
+    JSR resetview
+    LDX #LO(cl_m_ours) : LDY #HI(cl_m_ours) : JMP setmsg
+\ your money, 5 figures (no leading noughts), at trow, tcol
+.tmoney
+    LDA money : STA tmp : LDA money+1 : STA tmp2
+.tmoney2                                      \ (or any number in tmp, tmp2)
+    LDX #0 : STX tmp3
+.cl_tm1
+    LDY #0
+.cl_tm2
+    LDA tmp : SEC : SBC cl_p10l,X : PHA
+    LDA tmp2 : SBC cl_p10h,X : BCC cl_tm3
+    STA tmp2 : PLA : STA tmp : INY : JMP cl_tm2
+.cl_tm3
+    PLA
+    TYA : ORA tmp3 : BNE cl_tm4
+    CPX #4 : BNE cl_tm5
+.cl_tm4
+    STY tmp3 : INC tmp3                      \ (a figure printed now)
+    TYA : ORA #'0'
+    STX tk : JSR tchar : INC tcol : LDX tk
+.cl_tm5
+    INX : CPX #5 : BNE cl_tm1
+    RTS
+.cl_p10l EQUB LO(10000), LO(1000), LO(100), LO(10), 1
+.cl_p10h EQUB HI(10000), HI(1000), HI(100), HI(10), 0
+
+.cl_m_night  EQUS "PAID! TONIGHT: GO!  ", 0
+.cl_m_price  EQUS "XAVI: BANK `20000!  ", 0
+.cl_m_n2     EQUS "2: FETCH LAURENT    ", 0
+.cl_m_n2in   EQUS "LAURENT: TO GLORY'S ", 0
+.cl_m_n3     EQUS "3: THE DJ TO GLORY'S", 0
+.cl_m_n3in   EQUS "THE DJ: TO GLORY'S! ", 0
+.cl_m_nout   EQUS "YOU LEFT THEM! DAWN?", 0
+.cl_m_dawnlate EQUS "DAWN: TOO LATE!     ", 0
+.cl_m_dawn   EQUS "DAWN: GLORY'S YOURS!", 0
+.cl_m_boat   EQUS "BOAT AT CALA SALADA!", 0
+.cl_m_boatis EQUS "THE BOAT: GET ON!   ", 0
+.cl_m_sea    EQUS "OUT TO SEA: NORTH!  ", 0
+.cl_m_ours   EQUS "XAVI: GLORY'S! OURS!", 0
+.cl_m_pol    EQUS "XAVI: A COP CAR!    ", 0
+.cl_m_take   EQUS "XAVI: THE TAKINGS!  ", 0
+.cl_m_book   EQUS "XAVI: GLORY'S BOOKS!", 0
+.cl_m_polis  EQUS "THE COP CAR: LOCKED ", 0
+.cl_m_polin  EQUS "TO PARAISO: NO PAINT", 0
+.cl_m_pollost EQUS "YOU LOST THE COP CAR", 0
+.cl_m_sprayed EQUS "RESPRAYED? NO USE!  ", 0
+.cl_m_noroom EQUS "XAVI: EMPTY A POCKET", 0
+.cl_m_tipped EQUS "TO THE BANK: COPS!  ", 0
+.cl_m_lostcash EQUS "YOU LOST THE CASH!  ", 0
+.cl_m_banklate EQUS "THE BANK'S SHUT!    ", 0
+.cl_m_gotbook EQUS "THE BOOKS! TO XAVI  ", 0
+.cl_m_alarm  EQUS "THE ALARM! RUN!     ", 0
+.cl_m_dj     EQUS "XAVI: FETCH THE DJ! ", 0
+.cl_m_race   EQUS "XAVI: A RACE? A BET!", 0
+.cl_m_guest  EQUS "A GUEST FOR GLORY'S ", 0
+.cl_m_later  EQUS "XAVI: NOT TONIGHT   ", 0
+.cl_m_more   EQUS "XAVI: MORE SOON     ", 0
+.cl_m_djin   EQUS "QUICK: DOORS AT TEN!", 0
+.cl_m_late   EQUS "TOO LATE: NO DJ!    ", 0
+.cl_m_djout  EQUS "YOU LOST THE DJ!    ", 0
+.cl_m_go     EQUS "GO! FOLLOW THE ARROW", 0
+.cl_m_cp     EQUS "CHECKPOINT 1 OF 4   ", 0
+.cl_m_cp2    EQUS "CHECKPOINT 2 OF 4   ", 0
+.cl_m_cp3    EQUS "CHECKPOINT 3 OF 4   ", 0
+.cl_m_cp4    EQUS "LAST ONE: PARAISO!  ", 0
+.cl_cpl EQUB LO(cl_m_cp), LO(cl_m_cp2), LO(cl_m_cp3), LO(cl_m_cp4)
+.cl_cph EQUB HI(cl_m_cp), HI(cl_m_cp2), HI(cl_m_cp3), HI(cl_m_cp4)
+.cl_m_slow   EQUS "TOO SLOW: BET LOST! ", 0
+.cl_m_onfoot EQUS "ON FOOT? BET LOST!  ", 0
+.cl_m_gin    EQUS "GLORY'S: NOT A MARK!", 0
+.cl_m_hurt   EQUS "THE GUEST'S HURT!   ", 0
+.cl_m_gout   EQUS "YOU LEFT THE GUEST! ", 0
+.cl_m_paid   EQUS "XAVI PAYS `", 0

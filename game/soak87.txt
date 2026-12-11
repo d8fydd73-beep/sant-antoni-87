@@ -1,0 +1,2 @@
+seed 1 vsyncs 4066 got in 0 got out 0 rom writes 0 map bad 0 cars parked 11
+seed 2 vsyncs 4170 got in 0 got out 0 rom writes 0 map bad 0 cars parked 11

@@ -1,0 +1,17 @@
+\ character row of the last pixel row of a sprite at A (lo), X (hi), Y rows
+.lastrow
+    STX tmp2 : STY tmp
+    CLC : ADC tmp : STA tmp : BCC lr1 : INC tmp2
+.lr1
+    LDA tmp : SEC : SBC #1 : STA tmp : BCS lr2 : DEC tmp2
+.lr2
+    LDA tmp
+    LSR tmp2 : ROR A : LSR tmp2 : ROR A : LSR tmp2 : ROR A
+    RTS
+
+.wraphi
+    CMP #&80 : BCC wh1
+    SBC #&50
+.wh1
+    RTS
+

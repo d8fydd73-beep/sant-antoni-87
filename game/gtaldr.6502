@@ -1,0 +1,254 @@
+\ ===========================================================================
+\ VICELDR - put the VICE87 ROM image into sideways RAM from tape.
+\ Loads VICEROM (16K) to &3000, finds a sideways RAM bank (one that already
+\ holds VICE87 or GTA87, else the first empty one), copies the image in, and marks it
+\ in the MOS ROM table so *VICE87 works straight away without BREAK.
+\ ===========================================================================
+oswrch = &FFEE
+oscli  = &FFF7
+ROMSEL = &FE30
+ROMCPY = &F4
+ROMTYPES = &02A1
+IMAGE  = &3000
+INCLUDE "mapdefs87.6502"     \ (NMAPB: how many map banks)
+
+ptr  = &70
+ptr2 = &72
+bank = &74
+tmp  = &75
+cnt  = &76
+banka = &77
+bankb = &78
+blet  = &79
+nused = &7A
+used  = &0B00    \ the banks taken so far (Sant Antoni: up to eight)
+
+ORG &2800
+.start
+    LDX #LO(m_load) : LDY #HI(m_load) : JSR print
+    LDX #LO(c_load) : LDY #HI(c_load) : JSR oscli
+    \ is it the ROM image?
+    LDA IMAGE+9 : CMP #'V' : BNE badimg
+    \ 1. a bank that already has VICE87 (or GTA87) in it (a newer version replaces it)
+    LDX #15
+.f1
+    JSR isram : BNE f2
+    JSR hasgta : BEQ found
+.f2
+    DEX : BPL f1
+    \ 2. the first empty sideways RAM bank
+    LDX #0
+.f3
+    LDA ROMTYPES,X : BNE f4
+    JSR isram : BEQ found
+.f4
+    INX : CPX #16 : BNE f3
+.noram
+    LDX #LO(m_noram) : LDY #HI(m_noram) : JMP print
+
+.badimg
+    LDX #LO(m_bad) : LDY #HI(m_bad) : JMP print
+
+.found
+    STX bank
+    JSR copyin
+    LDX bank : JSR hasgta : BEQ P%+5 : JMP failed
+    \ make it live without BREAK
+    LDA IMAGE+6 : STA ROMTYPES,X
+    STX banka
+    STX used : LDA #1 : STA nused
+    LDX #LO(m_done) : LDY #HI(m_done) : JSR print
+    LDA bank : JSR prbank
+
+    \ ---- the second bank: VICE87B (game logic and data) ----
+    LDA #&FF : STA bankb
+    LDA #'B' : STA blet
+    LDX #LO(m_loadb) : LDY #HI(m_loadb) : JSR print
+    LDX #LO(c_loadb) : LDY #HI(c_loadb) : JSR oscli
+    JSR another : BCS ldx9
+    STX bankb
+    \ ---- the third: VICE87C (the tow truck, the taxi ...) ----
+    LDA #'C' : STA blet
+    LDX #LO(m_loadc) : LDY #HI(m_loadc) : JSR print
+    LDX #LO(c_loadc) : LDY #HI(c_loadc) : JSR oscli
+    JSR another : BCS ldx9
+    \ ---- Sant Antoni: VICE87D, the vehicle bank (pictures) ----
+    LDA #'D' : STA blet
+    LDX #LO(m_loadd) : LDY #HI(m_loadd) : JSR print
+    LDX #LO(c_loadd) : LDY #HI(c_loadd) : JSR oscli
+    JSR another : BCS ldx9
+    \ ---- test 30: VICE87E, the story bank ----
+    LDA #'E' : STA blet
+    LDX #LO(m_loade) : LDY #HI(m_loade) : JSR print
+    LDX #LO(c_loade) : LDY #HI(c_loade) : JSR oscli
+    JSR another : BCS ldx9
+    \ ---- Sant Antoni: the map, four banks VICE87M to P ----
+    LDA #'M' : STA blet
+.ldm
+    LDX #LO(m_loadm) : LDY #HI(m_loadm) : JSR print
+    LDA blet : STA c_loadm+9
+    LDX #LO(c_loadm) : LDY #HI(c_loadm) : JSR oscli
+    JSR another : BCS ldx9
+    INC blet : LDA blet : CMP #'M'+NMAPB : BNE ldm    \ (NMAPB of them: M, N, ...)
+    LDX #LO(m_done2) : LDY #HI(m_done2) : JMP print
+.ldx9
+    RTS
+
+\ the image at &3000 (VICE87 + blet) into a bank: one that has it already,
+\ else the first empty sideways RAM (not banka or bankb).  X = the bank.
+.another
+    LDA IMAGE : CMP #'V' : BNE anbad
+    LDA IMAGE+6 : CMP blet : BNE anbad
+    LDX #15
+.g1
+    JSR isused : BEQ g2
+    JSR isram : BNE g2
+    JSR hasb : BEQ foundb
+.g2
+    DEX : BPL g1
+    LDX #0
+.g3
+    JSR isused : BEQ g4
+    LDA ROMTYPES,X : BNE g4
+    JSR isram : BEQ foundb
+.g4
+    INX : CPX #16 : BNE g3
+    JSR noram : SEC : RTS
+.anbad
+    JSR badimg : SEC : RTS
+.foundb
+    STX bank
+    LDY nused : TXA : STA used,Y : INC nused
+    JSR copyin
+    LDX bank : JSR hasb : BNE anfail
+    LDX #LO(m_doneb) : LDY #HI(m_doneb) : JSR print
+    LDA blet : JSR oswrch
+    LDX #LO(m_doneb2) : LDY #HI(m_doneb2) : JSR print
+    LDA bank : JSR prbank
+    LDX bank : CLC : RTS
+.anfail
+    JSR failed : SEC : RTS
+.failed
+    LDX #LO(m_fail) : LDY #HI(m_fail) : JMP print
+
+\ is bank X one we've used already?  Z set = yes.  Keeps X.
+.isused
+    LDY nused : BEQ iu9
+.iu1
+    TXA : CMP used-1,Y : BEQ iu8
+    DEY : BNE iu1
+.iu9
+    LDY #1                           \ (Z clear: not used)
+.iu8
+    RTS
+
+\ bank number A in hex
+.prbank
+    CMP #10 : BCC d1
+    ADC #6                          \ A-F
+.d1
+    ADC #'0' : JMP oswrch
+
+\ copy &3000-&6FFF to &8000-&BFFF in bank X
+.copyin
+    SEI
+    STX ROMSEL
+    LDA #LO(IMAGE) : STA ptr : LDA #HI(IMAGE) : STA ptr+1
+    LDA #0 : STA ptr2 : LDA #&80 : STA ptr2+1
+    LDX #64 : LDY #0
+.c1
+    LDA (ptr),Y : STA (ptr2),Y
+    INY : BNE c1
+    INC ptr+1 : INC ptr2+1
+    DEX : BNE c1
+    LDA ROMCPY : STA ROMSEL
+    CLI
+    RTS
+
+\ does bank X hold VICE87B (name at &8000)?  Z set = yes.  Keeps X.
+.hasb
+    SEI
+    STX ROMSEL
+    LDY #0
+.hb1
+    LDA &8000,Y : CMP bname,Y : BNE hb2
+    INY : CPY #6 : BNE hb1
+    LDA &8006 : CMP blet
+.hb2
+    PHP
+    LDA ROMCPY : STA ROMSEL
+    PLP
+    CLI
+    RTS
+.bname EQUS "VICE87"
+
+\ is bank X writable RAM?  Z set = yes.  Keeps X.
+.isram
+    SEI
+    STX ROMSEL
+    LDA &BFFF : STA tmp
+    LDA #&55 : STA &BFFF : CMP &BFFF : BNE ir1
+    LDA #&AA : STA &BFFF : CMP &BFFF
+.ir1
+    PHP
+    LDA tmp : STA &BFFF
+    LDA ROMCPY : STA ROMSEL
+    PLP
+    CLI
+    RTS
+
+\ does bank X hold GTA87 (title at &8009)?  Z set = yes.  Keeps X.
+.hasgta
+    SEI
+    STX ROMSEL
+    LDY #0
+.hg1
+    LDA &8009,Y : CMP vicename,Y : BNE hg3
+    INY : CPY #6 : BNE hg1
+    BEQ hg2
+.hg3                                     \ (or the old name, GTA87)
+    LDY #0
+.hg4
+    LDA &8009,Y : CMP gtaname,Y : BNE hg2
+    INY : CPY #5 : BNE hg4
+.hg2
+    PHP
+    LDA ROMCPY : STA ROMSEL
+    PLP
+    CLI
+    RTS
+.gtaname EQUS "GTA87"
+.vicename EQUS "VICE87"
+
+\ print the string at X, Y (0-terminated)
+.print
+    STX ptr : STY ptr+1
+    LDY #0
+.p1
+    LDA (ptr),Y : BEQ p2
+    JSR oswrch : INY : BNE p1
+.p2
+    RTS
+
+.c_load  EQUS "LOAD VICEROM 3000", 13
+.c_loadb EQUS "LOAD VICEROB 3000", 13
+.c_loadc EQUS "LOAD VICEROC 3000", 13
+.c_loadd EQUS "LOAD VICEROD 3000", 13
+.c_loade EQUS "LOAD VICEROE 3000", 13
+.c_loadm EQUS "LOAD VMAP? 3000", 13
+.m_loadm EQUS 13, 10, "Loading the map of Sant Antoni...", 13, 10, 0
+.m_loadc EQUS 13, 10, "Loading VICE87C (the third ROM)...", 13, 10, 0
+.m_loadd EQUS 13, 10, "Loading VICE87D (the vehicles)...", 13, 10, 0
+.m_loade EQUS 13, 10, "Loading VICE87E (the story)...", 13, 10, 0
+.m_loadb EQUS 13, 10, "Loading VICE87B (the second ROM)...", 13, 10, 0
+.m_doneb EQUS 13, 10, "VICE87", 0
+.m_doneb2 EQUS " is in sideways RAM bank ", 0
+.m_load  EQUS 13, 10, "VICE87: loading the ROM image...", 13, 10, 0
+.m_bad   EQUS 13, 10, "That isn't the VICE87 ROM image.", 13, 10, 0
+.m_noram EQUS 13, 10, "Not enough free sideways RAM (needs six banks).", 13, 10, 0
+.m_fail  EQUS 13, 10, "Couldn't write to sideways RAM.", 13, 10, 0
+.m_done  EQUS 13, 10, "VICE87 is in sideways RAM bank ", 0
+.m_done2 EQUS ".", 13, 10, 13, 10, "Type *VICE87 to play.", 13, 10, 0
+.end
+
+SAVE "VICELDR", start, end, start

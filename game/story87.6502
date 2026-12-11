@@ -1,0 +1,348 @@
+\ ===========================================================================
+\ Sant Antoni '87, bank C: the inventory, contraband and bent coppers.
+\  - six things carried, one per key f1-f6: a press shows it on the panel;
+\    holding the key down drops it on the ground, where it can be picked up
+\    again by walking over it
+\  - contraband (drugs, stolen goods, a crowbar): a red ! on the panel; the
+\    police near you may stop you for it; busted with it, you lose it and all
+\    your cash; busted clean, it's a fine of half your cash
+\  - one cop in four is bent: when he busts you, f0 pays him off
+\ (the opening and Mariano's first job are in mission87.6502)
+\ ===========================================================================
+LASTCONTRA = IT_CROWBAR                \ items 1-3 are contraband
+STARTCASH = 100
+BRIBETIME = 100                         \ frames the bent cop waits for his money
+BRIBESTAR = 200                         \ his price, a star
+\ OB_ITEM (defs87): a thing on the ground, OH = the item, OCOL = ITEMCOL
+
+\ new game: the bag in f1, a little cash, the opening not done
+.cnew
+    LDX #INVN-1 : LDA #0
+.sy_cn1
+    STA inv,X : DEX : BPL sy_cn1
+    STA story : STA invk : STA bribet : STA bribed : STA invtick : STA wield : STA jailnx : STA pjstate
+    LDA #1 : STA neusaway
+    LDA #0
+    STA mstep : STA mchain : STA hchain : STA mtim
+    STA pavn : STA okstate : STA okparts : STA okheld : STA okgone : STA cchain
+    LDX #9
+.sy_okn
+    LDA #&FF : STA okslot,X : DEX : BPL sy_okn   \ (okslot and okent)
+    STA marwalk : STA xslot
+    LDA #&FF : STA invsel
+    JSR gnew
+    LDA #IT_DRUGS : STA inv
+    LDA #LO(STARTCASH) : STA money : LDA #HI(STARTCASH) : STA money+1
+    LDA #225 : LDX #0 : LDY #0 : JSR &FFF4    \ the f keys put nothing in the buffer
+    RTS
+
+\ every frame (from cfast)
+.invframe
+    INC invtick
+    JSR gangframe                             \ the gangs: trust, hangouts, turning on you
+    LDA jstate : BNE sy_iv1
+    LDA story : CMP #2 : BCS sy_iv0
+    JSR mission                               \ the opening, his first job, Neus's run
+    JMP sy_iv1
+.sy_iv0
+    JSR neusq                                 \ (no job going: Neus at the pier end)
+.sy_iv1
+    JSR sy_bribeq
+    JSR sy_fkeys
+    LDA invtick : AND #3 : BNE sy_iv2
+    JSR sy_pickq
+.sy_iv2
+    LDA invtick : AND #7 : BNE sy_iv9
+    JMP sy_contraq
+.sy_iv9
+    RTS
+
+\ the slot (X, carry clear) holding item A (0: an empty one), or carry set
+.invfind
+    LDX #0                                    \ (from f1 up: the first free key)
+.sy_if1
+    CMP inv,X : BEQ sy_if9
+    INX : CPX #INVN : BNE sy_if1
+    SEC : RTS
+.sy_if9
+    CLC : RTS
+
+\ carrying contraband?  carry set if so
+.sy_hascontra
+    LDX #INVN-1
+.sy_hc1
+    LDA inv,X : BEQ sy_hc2
+    CMP #LASTCONTRA+1 : BCC sy_hc9
+.sy_hc2
+    DEX : BPL sy_hc1
+    CLC : RTS
+.sy_hc9
+    SEC : RTS
+
+\ ---- the f keys: one group read a frame, a fresh press acts ----
+.sy_fkeys
+    LDA invtick : LSR A : BCS sy_fkp1          \ (f1-f6 one frame, f4 and f0 the next)
+    LDA #121 : LDX #113 : LDY #0 : JSR &FFF4  \ f1 f2 f3 f5 f6: keys 113-117
+    LDA #0 : CPX #118 : BCS sy_fq0 : CPX #113 : BCC sy_fq0
+    LDA sy_fkbit-113,X
+.sy_fq0
+    LDY #&37 : JMP sy_fkupd
+.sy_fkp1                                     \ f4 (key 20) and f0 (32): the lowest key down from 20
+    LDA #121 : LDX #20 : LDY #0 : JSR &FFF4
+    LDA #8 : CPX #20 : BEQ sy_fq1
+    LDA #&40 : CPX #32 : BEQ sy_fq1
+    LDA #0
+.sy_fq1
+    LDY #&48
+\ A = this group's keys down now, Y = the group's bits
+.sy_fkupd
+    STA tmp4 : STY tmp3
+    LDA invk : AND tmp3 : EOR #&FF : AND tmp4 : PHA   \ (fresh presses)
+    LDA tmp3 : EOR #&FF : AND invk : ORA tmp4 : STA invk
+    PLA : BEQ sy_fk9
+    LDX #0
+.sy_fk1
+    LSR A : BCS sy_fk2 : INX : BNE sy_fk1
+.sy_fk2
+    CPX #6 : BNE sy_slotkey
+    JMP sy_bribe
+.sy_fk9
+    RTS
+.sy_fkbit EQUB 1, 2, 4, &10, &20
+.sy_slotbit EQUB 1, 2, 4, 8, &10, &20
+
+\ f1-f6 (slot X): a press shows what's in it; pressed again while that
+\ shows, the crowbar is taken in hand (and a third press drops it), anything
+\ else is dropped; with that hand empty, standing on something picks it up
+.sy_slotkey
+    LDA inv,X : BNE sy_sk0
+    JSR sy_under : BCS sy_sk0
+    LDA OH,Y : STA inv,X                     \ (picked up into this one)
+    LDA #OB_NONE : STA OTYPE,Y
+    LDA #&FF : STA invsel
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(sy_m_got) : LDY #HI(sy_m_got) : JMP setmsg
+.sy_sk0
+    LDA msgt : BEQ sy_shj
+    CPX invsel : BNE sy_shj
+    LDA inv,X : BNE sy_sk1
+.sy_shj
+    JMP sy_show
+.sy_sk1
+    CMP #IT_CROWBAR : BNE sy_drop
+    TXA : CLC : ADC #1 : CMP wield : BEQ sy_drop
+    STA wield                                \ (the crowbar in your hand)
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(sy_m_wield) : LDY #HI(sy_m_wield) : JMP setmsg
+\ drop what's in slot X where you stand
+.sy_drop
+    JSR freeslot : BCS sy_dqfull
+    TXA : CLC : ADC #1 : CMP wield : BNE sy_dr1
+    LDA #0 : STA wield
+.sy_dr1
+    LDA inv,X : STA OH,Y
+    LDA #0 : STA inv,X
+    LDA #&FF : STA invsel
+    LDA #OB_ITEM : STA OTYPE,Y
+    LDA #ITEMCOL : STA OCOL,Y
+    LDA pxl : STA OXL,Y : LDA pxh : STA OXH,Y
+    LDA pyl : STA OYL,Y : LDA pyh : STA OYH,Y
+    LDA #0 : STA ODRAWN,Y : STA ONEED,Y : STA OFRM,Y : STA OSPD,Y : STA OTIM,Y
+    LDA #1 : STA OSTUCK,Y                    \ (you're standing on it: walk off first)
+    LDA #&FF : STA OPLAN,Y
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(sy_m_drop) : LDY #HI(sy_m_drop) : JMP setmsg
+.sy_dqfull
+    LDX #LO(sy_m_nodrop) : LDY #HI(sy_m_nodrop) : JMP setmsg
+.sy_show
+    STX invsel
+    LDA #'F' : STA cmsgbuf
+    TXA : CLC : ADC #'1' : STA cmsgbuf+1
+    LDA #' ' : STA cmsgbuf+2 : STA cmsgbuf+19
+    LDA #0 : STA cmsgbuf+20
+    LDA inv,X : ASL A : ASL A : ASL A : ASL A : TAY
+    LDX #0
+.sy_sk2
+    LDA sy_itemname,Y : STA cmsgbuf+3,X
+    INY : INX : CPX #16 : BNE sy_sk2
+    LDX #LO(cmsgbuf) : LDY #HI(cmsgbuf) : JMP bsetmsg
+
+\ something on the ground where you stand (on foot)?  Y = it, carry clear
+\ (keeps X)
+.sy_under
+    LDA mode : BNE sy_un8
+    LDY #NOBJ-1
+.sy_un1
+    LDA OTYPE,Y : CMP #OB_ITEM : BNE sy_un2
+    LDA OXH,Y : CMP pxh : BNE sy_un2
+    LDA OYH,Y : CMP pyh : BNE sy_un2
+    CLC : RTS
+.sy_un2
+    DEY : BNE sy_un1
+.sy_un8
+    SEC : RTS
+
+\ every 4 frames, on foot: walk onto a thing on the ground to pick it up
+.sy_pickq
+    LDA mode : BNE sy_pk9
+    LDX #NOBJ-1
+.sy_pk1
+    LDA OTYPE,X : CMP #OB_ITEM : BNE sy_pk2
+    LDA OXH,X : CMP pxh : BNE sy_pk0
+    LDA OYH,X : CMP pyh : BNE sy_pk0
+    LDA OSTUCK,X : BNE sy_pk2                \ (still standing where you dropped it)
+    STX tmp3
+    LDA #0 : JSR invfind : BCS sy_pkfull
+    LDY tmp3
+    LDA OH,Y : STA inv,X
+    LDA #OB_NONE : STA OTYPE,Y
+    LDA #&FF : STA invsel
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(sy_m_got) : LDY #HI(sy_m_got) : JMP setmsg
+.sy_pkfull
+    LDX tmp3
+    LDA msgt : BNE sy_pk9
+    LDX #LO(sy_m_full) : LDY #HI(sy_m_full) : JMP setmsg
+.sy_pk0
+    LDA #0 : STA OSTUCK,X                    \ (off it: it can be picked up now)
+.sy_pk2
+    DEX : BNE sy_pk1
+.sy_pk9
+    RTS
+
+\ ---- contraband: the ! on the panel, and the police stopping you for it ----
+.sy_contraq
+    LDA #0 : STA prow : LDA #6 : STA pcolx : LDA #COL_RED : STA pcolr
+    JSR sy_hascontra
+    LDA #' ' : BCC sy_cq1
+    LDA #'!'
+.sy_cq1
+    JSR bpch
+    LDA #14 : STA pcolx : LDA #0 : STA pcolr      \ (yellow)
+    LDA #' ' : LDX wield : BEQ sy_cq1a
+    LDA #'/'
+.sy_cq1a
+    JSR bpch
+    JSR sy_hascontra : BCC sy_cq9
+    LDA wanted : BNE sy_cq9
+    LDA invtick : AND #15 : BNE sy_cq9
+    LDX #NOBJ-1
+.sy_cq2
+    LDA OTYPE,X : CMP #OB_OFFICER : BEQ sy_cq3
+    CMP #OB_COP : BEQ sy_cq3
+    CMP #OB_TRAF : BNE sy_cq4
+    LDA OCOL,X : CMP #COPCOL : BNE sy_cq4
+.sy_cq3
+    LDA OXH,X : SEC : SBC pxh : JSR absa : CMP #2 : BCS sy_cq4
+    LDA OYH,X : SEC : SBC pyh : JSR absa : CMP #2 : BCS sy_cq4
+    JSR rnd : AND #3 : BNE sy_cq4            \ (he gives you a look; one in four, he stops you)
+    JSR morewanted
+    LDA #HF_RANK : ORA hudf : STA hudf
+    LDX #LO(sy_m_search) : LDY #HI(sy_m_search) : JMP setmsg
+.sy_cq4
+    DEX : BNE sy_cq2
+.sy_cq9
+    RTS
+
+\ ---- bent coppers ----
+\ the bent cop's price in tmp, tmp2: BRIBESTAR a star
+.sy_bribecost
+    LDA #0 : STA tmp : STA tmp2
+    LDX wanted : BEQ sy_bc9
+.sy_bc1
+    LDA tmp : CLC : ADC #LO(BRIBESTAR) : STA tmp
+    LDA tmp2 : ADC #HI(BRIBESTAR) : STA tmp2
+    DEX : BNE sy_bc1
+.sy_bc9
+    RTS
+
+\ every frame: the bent cop's patience
+.sy_bribeq
+    LDA bribet : BEQ sy_bq9
+    LDA wanted : BNE sy_bq1
+    LDA #0 : STA bribet : STA bribed         \ (away from him: it's off)
+    RTS
+.sy_bq1
+    DEC bribet : BNE sy_bq9
+    LDA #1 : STA bribed                      \ too slow: next time he's got you, you're busted
+.sy_bq9
+    RTS
+
+\ f0: pay the bent cop, if he's asking
+.sy_bribe
+    LDA bribet : BNE sy_br0
+    JMP status                               \ (no bent cop asking: the status screen)
+.sy_br0
+    JSR sy_bribecost
+    LDA money : SEC : SBC tmp : STA tmp3
+    LDA money+1 : SBC tmp2 : BCC sy_brpoor
+    STA money+1 : LDA tmp3 : STA money
+    LDA #0 : STA bribet : STA bribed : STA wanted
+    LDA #HF_MONEY+HF_RANK : ORA hudf : STA hudf
+    LDA #SFX_BEEP : JSR sfx
+    LDX #LO(sy_m_paid) : LDY #HI(sy_m_paid) : JMP setmsg
+.sy_brpoor
+    LDA #SFX_NO : JSR sfx
+    LDX #LO(sy_m_poor) : LDY #HI(sy_m_poor) : JMP setmsg
+.sy_br9
+    RTS
+
+\ from bank B's busted: carry set = not now (a bent cop's waiting to be paid);
+\ carry clear = busted, with the message at X, Y and the cash already taken
+.cbust
+    LDA bribed : BNE sy_cb5                  \ (he asked; you didn't pay)
+    LDA bribet : BNE sy_cbw                  \ (he's still asking)
+    LDA wanted : CMP #3 : BCS sy_cb5         \ (the Guardia Civil take nothing)
+    JSR rnd : AND #3 : BNE sy_cb5            \ (one in four is bent)
+    LDA #BRIBETIME : STA bribet
+    JSR sy_bribecost
+    LDX #LO(sy_m_bent) : LDY #HI(sy_m_bent) : JSR costmsg
+.sy_cbw
+    SEC : RTS
+.sy_cb5
+    LDA #0 : STA bribed : STA bribet
+    JSR missfail                             \ (a job for Mariano: over)
+    JSR sy_hascontra : BCC sy_cbclean
+    \ caught with it: it all goes, and every peseta on you
+    LDX #INVN-1
+.sy_cb6
+    LDA inv,X : CMP #LASTCONTRA+1 : BCS sy_cb7
+    LDA #0 : STA inv,X
+.sy_cb7
+    DEX : BPL sy_cb6
+    LDA #0 : STA money : STA money+1 : STA wield
+    LDX #LO(sy_m_arrest) : LDY #HI(sy_m_arrest)
+    JMP sy_cb8
+.sy_cbclean
+    LSR money+1 : ROR money                  \ clean: a fine, half your cash
+    LDX #LO(sy_m_fined) : LDY #HI(sy_m_fined)
+.sy_cb8
+    JSR cmcopy
+    LDX #LO(cmsgbuf) : LDY #HI(cmsgbuf)
+    CLC : RTS
+
+.sy_m_drop   EQUS "DROPPED IT          ", 0
+.sy_m_wield  EQUS "CROWBAR IN HAND     ", 0
+.sy_m_nodrop EQUS "NO ROOM TO DROP IT  ", 0
+.sy_m_got    EQUS "PICKED IT UP        ", 0
+.sy_m_full   EQUS "YOUR HANDS ARE FULL ", 0
+.sy_m_search EQUS "POLICIA: STOP THERE!", 0
+.sy_m_bent   EQUS "BENT COP! F0: `", 0
+.sy_m_paid   EQUS "PAID OFF. GO!       ", 0
+.sy_m_poor   EQUS "NOT ENOUGH CASH!    ", 0
+.sy_m_arrest EQUS "ARRESTED: CASH TAKEN", 0
+.sy_m_fined  EQUS "BUSTED: FINED HALF  ", 0
+.sy_itemname
+    EQUS "EMPTY           "
+    EQUS "BAG OF DRUGS    "
+    EQUS "STOLEN GOODS    "
+    EQUS "CROWBAR         "
+    EQUS "BUS PART        "
+    EQUS "PARCEL          "
+    EQUS "CASH ENVELOPE   "
+    EQUS "FISH CRATE      "
+    EQUS "CAR BATTERY     "
+    EQUS "BUS TYRES       "
+    EQUS "RADIATOR        "
+    EQUS "FUEL CAN        "
+    EQUS "FAN BELT        "

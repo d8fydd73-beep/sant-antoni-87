@@ -1,0 +1,65 @@
+\ ===========================================================================
+\ Sant Antoni '87, bank C: keeping things where they belong in the town.
+\ ===========================================================================
+\ (the road ends, the sea, mud and the footpath are in bank D: townd87.6502)
+.cdead JSR tod : EQUW &801E
+.cwater JSR tod : EQUW &8021
+.mud JSR tod : EQUW &801B
+
+\ every frame: the crew left behind at a crew job (you drove off, or were
+\ busted or wasted while they were inside or coming out) are caught - the
+\ police are on you at once, and the next phone gives the jail break
+.crewq
+    \ (33.6) the jail break is phone 0's fifth job too: only ever given when
+    \ a crew's been left behind - the phone skips it otherwise
+    LDA phonejob : CMP #JAILJOB : BNE P%+5 : INC phonejob
+    LDA jstate : CMP pjstate : BEQ cr9
+    LDX pjstate : STA pjstate
+    CMP #0 : BNE cr9
+    CPX #6 : BCC cr9 : CPX #9 : BCS cr9
+    LDA #JAILJOB+1 : STA jailnx
+.cr1
+    LDA wanted : CMP #2 : BCS cr2
+    JSR morewanted : JMP cr1
+.cr2
+    LDA #HF_RANK : ORA hudf : STA hudf
+    LDX #LO(m_nicked) : LDY #HI(m_nicked) : JMP setmsg
+.cr9
+    RTS
+.m_nicked EQUS "CREW NICKED! PHONE  ", 0
+
+\ parked cars and moored boats: only about while you're near.  One table
+\ entry a frame: far off and unused, it goes; its home near (but out of
+\ sight) and nothing of it about, it's put back (spawnhome)
+parki = &1050
+PARKNEAR = 15
+.parkq
+    INC parki : LDA parki : CMP #NPARKED : BCC pk1
+    LDA #0 : STA parki
+.pk1
+    ASL A : ASL A : TAY
+    LDX #NOBJ-1
+.pk2
+    LDA OTYPE,X : CMP #OB_CAR : BEQ pk2a
+    CMP #OB_WRECK : BNE pk3
+.pk2a
+    LDA OHOME,X : SEC : SBC #1 : CMP parki : BEQ pk5
+.pk3
+    DEX : BNE pk2
+    \ none about: its home near enough (and room to spare)?  Back it comes
+    \ (within 15: bank B's traffic clears wrecks 16 or more away, so further
+    \ out one would come and go)
+    LDA parked,Y : SEC : SBC pxh : JSR absa : CMP #PARKNEAR : BCS pk9
+    LDA parked+1,Y : SEC : SBC pyh : JSR absa : CMP #PARKNEAR : BCS pk9
+    LDA freesl : CMP #7 : BCC pk9
+    LDA parki : CLC : ADC #1 : JMP spawnhome
+.pk5
+    \ there: far from you, not the job's - gone till you come back
+    CPX jcar : BEQ pk9
+    LDA OXH,X : SEC : SBC pxh : JSR absa : CMP #26 : BCS pk6
+    LDA OYH,X : SEC : SBC pyh : JSR absa : CMP #26 : BCC pk9
+.pk6
+    LDA #OB_NONE : STA OTYPE,X
+    LDA #0 : STA OHOME,X : STA OABT,X
+.pk9
+    RTS

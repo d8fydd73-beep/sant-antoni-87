@@ -1,0 +1,460 @@
+\ VICE87: definitions shared by both banks
+
+oswrch = &FFEE
+osbyte = &FFF4
+osrdrm = &FFB9
+CRTC   = &FE00
+UVIA   = &FE60
+EVNTV  = &0220
+IRQ2V  = &0206
+BRKV   = &0202
+ROMTYPES = &02A1
+
+\ ---- zero page (the language owns &00-&8F) ----
+scr    = &00
+src    = &02
+tmp    = &04
+tmp2   = &05
+tmp3   = &06
+tmp4   = &07
+seedl  = &08
+seedh  = &09
+cnt    = &0B
+xo     = &0C   \ 2
+ry     = &0E
+di     = &0F
+ko     = &10
+gx     = &15
+gy     = &16
+cxl    = &20
+cxh    = &21
+cy     = &22
+camxl  = &23
+camxh  = &24
+camy   = &25
+ncamxl = &26
+ncamxh = &27
+ncamy  = &28
+lastgx = &29
+lastgy = &2A
+lastt  = &2B
+keys   = &2C
+want   = &2D
+vcount = &2E
+lastv  = &2F
+sbxl   = &36
+sbxh   = &37
+spyl   = &38
+spyh   = &39
+srows  = &3A
+drawn  = &3B
+dbxl   = &3C
+dbxh   = &3D
+dpyl   = &3E
+dpyh   = &3F
+drows  = &40
+pcol   = &41   \ colour of the car the player is in
+cnt2   = &42
+tgxl   = &43
+tgxh   = &44
+tgy    = &45
+pxl    = &46   \ player position x: 1/16 units (4 units = 1 byte); high byte = tile x
+pxh    = &47
+pyl    = &48   \ player position y: 1/16 pixel rows; high byte = tile y
+pyh    = &49
+ph     = &4A   \ heading 0-15 (0 right, 4 down, 8 left, 12 up)
+ps     = &4B   \ speed, signed: 1/16 units per frame
+tm     = &4C
+tn     = &4D
+tb     = &4E
+vx     = &4F   \ velocity this frame (signed, 1/16 units)
+vy     = &50
+turnt  = &51
+nxl    = &52
+nxh    = &53
+nyl    = &54
+nyh    = &55
+qxl    = &56
+qxh    = &57
+qyl    = &58
+qyh    = &59
+mula   = &5A
+mulb   = &5B
+sgn    = &5C
+ncll   = &5D   \ camera top line on the map (16-bit), shown this frame
+nclh   = &5E
+tgll   = &5F
+tglh   = &60
+sline  = &61   \ fine scroll 0-7 shown this frame
+pfl    = &62   \ CRTC address of the playfield this frame
+pfh    = &63
+stage  = &64   \ which timer interrupt comes next
+rupt   = &65   \ 1 once the split screen is running
+oldirq = &66   \ 2
+lkx    = &68
+lky    = &69
+dl     = &6A
+dh     = &6B
+keysold = &6C
+retp   = &6D   \ RETURN just pressed
+mode   = &6E   \ 0 on foot, 1 in a car
+fitmask = &6F  \ tile class needed: C_CAR or C_FOOT
+oi     = &70   \ object being worked on
+pfrm   = &71   \ walking frame
+animt  = &72
+kst    = &73   \ clipped sprite: first and last+1 byte column, row
+kend   = &74
+rst    = &75
+rend   = &76
+blim   = &77   \ how close another car may come (1/16 units)
+prow   = &78   \ panel row 0/1
+pcolx  = &79   \ panel column
+erow   = &7A   \ map rows drawn this frame (flag, first, last)
+ermin  = &7B
+ermax  = &7C
+ecol   = &7D   \ map columns drawn this frame (flag, first, last: 16-bit)
+ecminl = &7E
+ecminh = &7F
+ecmaxl = &80
+ecmaxh = &81
+pcolr  = &82   \ panel colour 0-4
+dgt    = &83
+msgp   = &84   \ 2: message on show
+pct    = &86   \ panelchar's own
+pcy    = &87
+pcl    = &88
+pcr    = &89
+pcb    = &8A   \ 4
+mtx    = &8E   \ markover's tile (objsprite uses tmp)
+mty    = &8F
+
+\ ---- RAM ----
+magic   = &0400    \ 2 bytes: set by *VICE87 just before the language starts
+mark    = &0DD0    \ the flashing square at jx, jy is shown (bank D's marker, test 32)
+lmk     = &0DD1    \ ... as it was last frame, and where
+lmx     = &0DD2
+lmy     = &0DD3
+navsel  = &0DD4    \ f7, the satnav: 0 off, else who (test 33)
+navf    = &0DD5    \ jstate OR navsel: the arrow and distance go to jx, jy (banks B, C)
+navk    = &0DD6    \ (f7 once a press)
+navm    = &0DD7    \ (33.5) mstep as it was: a new one turns the satnav off
+mod7    = &0D10    \ 192 (Sant Antoni: the map's over 80 squares - and with the north, 189 rows; page &0D: the disc's NMI page, unused once the game's running, &0DF0 on is the OS's)
+div7    = &0500    \ 192
+rowhi   = &0600    \ (not &0B00: that is the function-key buffer; BREAK is key 10)
+HANDLERS = &0700   \ vsync event and timer interrupt code, copied from the ROM
+masktab = &0900
+rowlo   = &0A00
+rowcl   = &0C00
+rowch   = &0C20
+crowl   = &0C40
+crowh   = &0C60
+\ objects: slot 0 is the player (on foot or in a car), others parked cars
+NOBJ   = 24
+OTYPE  = &0E00
+OXL    = &0E18
+OXH    = &0E30
+OYL    = &0E48
+OYH    = &0E60
+OH     = &0E78
+OCOL   = &0E90
+ODRAWN = &0EA8
+ODBXL  = &0EC0
+ODBXH  = &0ED8
+ODPYL  = &1500
+ODPYH  = &1518
+OFRM   = &1530
+ONEED  = &1548   \ parked car needs drawing
+\ The bottom cycle of the screen (cycle A) shows 9 character rows of this:
+\ a black row (the gap under the map), the 2 panel rows, then black rows
+\ (some of them during the vsync), so it never needs blanking.
+CYCA   = &1700     \ &1700-&2FFF: black row, panel, black rows
+PANEL  = &1980     \ status panel: 2 character rows at &1980-&1E7F
+PANELCR = CYCA DIV 8
+CYCAPAGES = HI(&3000 - CYCA)
+
+OB_NONE = 0 : OB_CAR = 1 : OB_FOOT = 2 : OB_PCAR = 3 : OB_PED = 4 : OB_COP = 5 : OB_OFFICER = 6 : OB_TRAF = 7 : OB_WALKER = 8 : OB_WRECK = 9 : OB_TOWED = 10 : OB_FARE = 11 : OB_THUG = 12 : OB_HURT = 13 : OB_TRAILER = 14 : OB_ITEM = 15
+
+C_CAR  = 1
+C_FOOT = 2
+C_BOAT = 16
+WRECKCOL = &FE   \ a parked-table entry that's an old wreck (on the fincas' land)   \ Sant Antoni: the sea - a boat only
+vfit   = &0FE2    \ what the vehicle you're in can go on: C_CAR, or C_BOAT (bank C sets it)
+MAGIC1 = &47 : MAGIC2 = &87
+INCLUDE "mapdefs87.6502"   \ Sant Antoni: the map's size in tiles, its banks, the start (mkmap.py)
+XMARGIN = 1          \ a tile of sea down each side of the map
+MARGIN = 4           \ tiles of sea above the map (the real top edge is ~line 88)
+CAMMAX = (MAPH+MARGIN+1)*16 - 240
+VSROW = 5            \ the vsync's row in cycle A (test 23: 5, was 4 - the picture an 8-line row higher, for b2)
+STAGE1L = (8 - VSROW) * 8 + 8 + 3  \ lines after vsync to the first split, less sline
+T1_STAGE2 = 100*64
+FOOTMAX = 40         \ running speed (a car's top speed is 112)
+FOOTBACK = 20
+
+
+\ ---- game state (RAM) ----
+money   = &0F00     \ 2: pounds
+cred    = &0F02     \ 2: signed
+rank    = &0F04
+health  = &0F05     \ hearts 0-4
+lives   = &0F06
+regen   = &0F07     \ frames towards a second
+regsec  = &0F08     \ seconds towards a heart
+pdmg    = &0F09     \ damage to the player's car (wrecked at 32)
+jstate  = &0F0A     \ 0 no job, 1 going to pick up, 2 going to drop off
+job     = &0F0B
+jtime   = &0F0C     \ seconds left
+jsub    = &0F0D
+jx     = &0F0E     \ the place to go (map tile)
+jy     = &0F0F
+msgt    = &0F10     \ frames the message line has left
+garlock = &0F11     \ 1 while sitting in a garage
+hudf    = &0F12     \ parts of the panel to redraw
+larrow  = &0F13
+ldmg    = &0F14
+ptx     = &0F15     \ the player's map tile
+pty     = &0F16
+phlock  = &0F17
+phonejob = &0F18    \ 5: next job at each phone (0-3)
+wanted  = &0F1D     \ (for the police, later)
+lmode   = &0F1E
+jcar    = &0F1F    \ slot of the car for a car job (&FF: none)
+pjob    = &0F35    \ 1 while the player is in that car
+jspray  = &0F36    \ 1 once the hot car has been resprayed
+ncols   = &0F37    \ new columns this frame (colsetup/colrows)
+ccl     = &0F38    \ 2: the first of them
+cch     = &0F39
+crow    = &0F3A    \ next row to draw them in
+climit  = &0F3B
+ccnt    = &0F3C
+cvalid  = &0F3D
+dispy   = &0F3E    \ the camera row on screen this frame
+cdir    = &0F3F    \ 1 right, &FF left
+cbase   = &1020
+brow    = &1021
+npend   = &1022
+cd      = &1023
+rowdefer = &1024
+lastcy  = &1025
+\ people and police
+OSPD    = &1578    \ speed of each police car
+OKEYS   = &1590    \ 16: the keys the police drivers press
+selfobj = &1026    \ the object being driven (0: the player)
+bumpobj = &1027    \ what the player ran into this frame
+aiobj   = &1028    \ the police car copstep drives
+copmax  = &1029    \ their top speed
+ovl     = &102A
+jacked  = &102D    \ 1: the player has just pulled a driver out of a car
+OSIT    = &1680    \ 24: 1 if a mover sits out this picture (its old picture stays)
+spstart = &1698    \ which mover the sprite work starts with this picture
+mbudget = &1699    \ movers that can still be moved on screen this picture
+spcnt   = &169A
+dsrc    = &169C    \ 2
+ODSRCH  = &16B8    \ 24: high byte of it
+bnx     = &16D6
+bny     = &16D7
+bo_t    = &16D8
+rbfirst = &16D0
+rbcnt   = &16D1
+rbcxl   = &16D2
+rbcxh   = &16D3
+rbly0   = &16D4
+rbly1   = &16D5
+ODSRC   = &16A0    \ 24: low byte of the picture each mover was drawn with
+spx     = &169B
+lasthit = &16F9
+towobj  = &1660    \ the car on the tow truck's hook (&FF: none)
+jbroke  = &1661    \ 1: the job car won't start (a tow job)
+towacc  = &1662    \ road travelled since the towed car last swung round
+towt    = &1663    \ frames in the tow truck with nothing to do
+towk    = &1664    \ the next tow job
+tkey    = &1665    \ T still held
+towin   = &1666    \ 1: in the tow truck last frame
+taxin   = &1668    \ 1: in the taxi last frame
+taxt    = &1669    \ frames in the taxi waiting for a fare
+fareobj = &166A    \ the fare waving at the kerb (&FF: none)
+fdest   = &166B    \ where the passenger's going
+fare    = &166C
+fdmg    = &166D    \ the cab's damage when they got in
+fslot   = &166E
+towres  = &1667
+RAGEHIT = 36       \ how hard you hit a car for its driver to come after you
+angry   = &1670    \ the traffic car whose driver's after you (&FF: none)
+angryt  = &1671    \ how long till he calms down (every 4th frame)
+cmode   = &1672    \ bank C: mode last frame
+phome   = &1673    \ the home of the car you're in (parked table index + 1; 0: none)
+lastcar = &1674    \ bank A: the slot of the car got into / left parked
+cfdiv   = &1675    \ frames to the next once-a-second check
+fscare  = &1676
+fdx     = &1679    \ 2: cab - fare
+fdy     = &167B    \ 2    \ the taxi passenger: 1 worried, 2 wants out
+hpend   = &1677
+punt    = &167D    \ frames till a fighting driver can hit you again    \ a lost car's home: a new one goes there when it can
+OHOME   = &0460    \ 24: the parked table index + 1 a car came from (0: none)
+OLOCK   = &0402    \ 24: 1 = locked (picking it: lock87)
+pickreq = &041A    \ bank A: RETURN at a locked car (&FF: no)
+lpobj   = &041B    \ the car being picked (&FF: none)
+lpin    = &041C
+lmiss   = &041D
+lpos    = &041E
+ldir    = &041F
+lctr    = &0420
+lkey    = &0421
+lintro  = &0422
+ltgt    = &0423    \ 3: the marks
+ltime   = &0426    \ seconds left to pick it (not a job car)
+lsub    = &0427
+safereq = &0428    \ 1: a heist's safe to crack (bank C starts it)
+saferes = &0429    \ 1 cracked, 2 fumbled (bank B: 3/4 once acted on)
+tfares  = &042A    \ taxi fares this shift
+toff    = &042B    \ 1: the cabbie's off duty till another job's done
+badt    = &042C    \ frames before bad driving can cost another star
+OTIM    = &1638    \ 24: traffic: frames held up; walkers: running off; fighters: count down
+pwind   = &042E    \ frames till you can throw another punch
+nlim    = &042F    \ (scratch: near)
+ambin   = &0430    \ 1: in the ambulance last frame
+ambt    = &0431    \ frames till the next call
+ambobj  = &0432    \ the patient the call is for (&FF none)
+pats    = &0433    \ patients aboard
+haulk   = &0434    \ the lorry's next haul job
+haulf   = &0435    \ (hook: 1 = the lorry)
+paused  = &043A    \ 1: P has paused the game
+pkey    = &043B    \ P held last frame
+camyh   = &043C    \ Sant Antoni: the camera's top row is camyh:camy (the map is
+ncamyh  = &043D
+ldist   = &043E    \ Sant Antoni: the distance shown on the panel (&FF: redraw)    \  over 128 tiles tall); cy and camy are its low bytes
+pavet   = &042D    \ driving along the pavement in front of the police
+OABT    = &05E0    \ 24: seconds a car you left has been out of sight (0: not left)    \ 1: this picture's first mover move is kept for the car on the hook    \ the speed of the player's last crash
+inv     = &16D9    \ 6: what you carry, one per key f1-f6 (story87)
+INVN    = 6
+story   = &16DF    \ 0: the opening, 1: Mariano's first job, 2: the phones ring
+NGANG   = 3        \ Sant Antoni's gangs: Mariano's bars, the harbour family, the club money
+trust   = &0FE4    \ 3: how far each gang trusts you, 0-100 (gangs87, bank C)
+ghost   = &0FE7    \ 3: frames/4 a gang's still after you
+gmet    = &0FF2    \ gangs met (bits)
+TRUSTLOW = 20      \ trust under this: they're against you
+jailnx  = &0FF7    \ JAILJOB + 1 when the next phone breaks your crew out (0: no)
+pjstate = &0FE1    \ jstate last frame (bank C)
+wield   = &0FF6    \ the slot + 1 of the crowbar in your hand (0: none)
+\ Sant Antoni's missions (mission87, bank D) - shared with bank C
+marslot = gslot                         \ Mariano's object slot (&FF: none): hangout 0 (gangs87)
+mstep   = &0FE3                         \ the step of the job under way
+MEETX = 36 : MEETY = 18+NORTHY                 \ the gang's finca, up the track north of town
+MSTEAL = 0 : MCOLLECT = 1 : MDRIVE = 2
+MBOAT = 3 : MSEA = 4 : MNEUS = 5
+MHOSP = 6 : MHOME = 7                   \ Mariano run over: fetch him from the Centre de Salut, take him home
+rstory = &1057 : rstep = &1058          \ (what you were doing: back to it after)        \ Neus's smuggling run (story 1 again while it's on)
+neusaway = &1056                        \ 1 once you've walked away from Neus (she offers again)
+gslot   = &1051                         \ 5: the object at each hangout (&FF: none)
+NEUSX = 51 : NEUSY = 100+NORTHY                \ Neus, of the harbour family: the end of the long pier
+TRUSTMEET = 40 : TRUSTJOB1 = 20 : TRUSTJOB = 5 : TRUSTHIT = 30
+IT_DRUGS = 1 : IT_GOODS = 2 : IT_CROWBAR = 3 : IT_PART = 4 : IT_PARCEL = 5 : IT_CASH = 6
+SEAX = 6 : SEAY = 45+NORTHY                    \ the drop: a boat waiting off the west coast
+MERRGET = 8 : MERRBACK = 9               \ an errand: collect something, bring it back
+eitem   = &1059    \ the errand's thing (an item)
+epx     = &105A    \ where it is: x, y
+epy     = &105B
+esea    = &105C    \ 1: at sea (a boat stops by it); 0: lying on the ground
+egiver  = &105D    \ the hangout that wants it (0 Mariano, 2 the finca gang, 4 Neus)
+egang   = &105E    \ ... and their gang
+eslot   = &105F    \ the object lying there (&FF: none yet)
+epay    = &1080    \ 2: what it pays
+marin   = &1082    \ 1: Mariano's about at his bar (once his first job's done)
+gangin  = &1083    \ 1: the gang's about at their finca
+eaway   = &1084    \ 1: you've walked away from whoever last gave you an errand
+MCHAIN0 = 12        \ Mariano's own missions (mstep 12-17)
+MDOOR = 12 : MFLY = 13 : MBAR = 14 : MBARBACK = 15 : MMERC = 16 : MMERCBACK = 17
+MHCH0 = 18          \ the harbour family's own missions (mstep 18-26)
+MHFISH = 18 : MHFISHGO = 19 : MHLAND = 20 : MHLANDGO = 21 : MHCUST = 22 : MHCUSTGO = 23
+MHSHIP = 24 : MHSHIPGO = 25 : MHSHIPBACK = 26
+hchain  = &109A    \ how many of the harbour family's missions you've done (0-4)
+hcar    = &109B    \ the vehicle you're carrying the fish in (&FF: none yet)
+hdmg    = &109C    \ ... and its damage when you got in
+IT_FISH = 7
+IT_BATT = 8 : IT_TYRES = 9 : IT_RAD = 10 : IT_FUEL = 11 : IT_BELT = 12    \ the old bus's parts
+MOKCALL = 27 : MOKHUNT = 28 : MOKBOARD = 29 : MOKDRIVE = 30    \ the okupas and the old bus (okupa87)
+MCBOOKGO = 42      \ (MCL0+11: the club's ledger - bank C's lock game lets the safe go on)
+MCL0 = 31                   \ the club money's missions (bank E's club87: mstep 31 on)
+cchain  = &10AB    \ how many of the club money's missions you've done
+ccar    = &10AC : cdmg = &10AD   \ (the guest: the car you're in, its damage then)
+cpt     = &10AE    \ the race: the next checkpoint
+xslot   = &10AF    \ Xavi, standing at Es Paraiso (&FF: not there)
+okstate = &10D4    \ 0: Pepita hasn't called yet, 1: on (the parts), 2: the bus has gone
+okparts = &10D5    \ the parts fitted to the bus (bits 0-4)
+okheld  = &10D6    \ the parts you're carrying (bits 0-4)
+okgone  = &10D7    \ 2, 4: an okupa's on the bus; 8: Pepe's on his tractor; 16: the bus is out of the yard
+okpc    = &10D8    \ (which one's looked at this frame)
+okaway  = &10D9    \ walked away from Pepita since
+okslot  = &10DB    \ 5: the parts lying about (their objects; &FF none)
+okent   = &10E0    \ 5: Pepita, the two okupas, Pepe, the bus (their objects; &FF none)
+busin   = &10FA    \ in the old bus (not mended) since last frame
+joyk    = &10FB    \ the keys the joystick is pressing (bank C's joyread, test 26)
+okmbuf  = &10E5    \ 21: a message made up on the spot
+MBOARD = 10 : MALIGHT = 11               \ Mariano walking to your car, and from it to the gang
+marwalk = &109D    \ Mariano got out at the finca: his object (&FF: none)
+pavn    = &109E    \ squares of pavement the car's been on in a row
+pavx    = &109F : pavy = &10A0
+mdtile  = &10A1    \ (the tile under the vehicle, every other frame)
+wtxl    = &10A2 : wtxh = &10A3 : wtyl = &10A4 : wtyh = &10A5   \ where someone's walking to
+wdl     = &10A6 : wdh = &10A7 : wfar = &10A8 : wdx = &10A9 : wslot = &10AA
+mchain  = &1088    \ how many of Mariano's own missions you've done (0-4)
+mtim    = &1089    \ a story mission's clock: seconds left (0: none)
+msub    = &108A    \ ... and frames
+mcnt    = &108B    \ a count (drops made, men down)
+mslot   = &108C    \ 3: objects in it (the men at the door, Mariano's Merc)
+mname   = &1070    \ 8: the panel's name for the opening or the first job
+invk    = &16FA    \ the f keys down last time
+invsel  = &16FB    \ the slot whose name is on the panel
+bribet  = &16FC    \ frames a bent cop waits to be paid
+bribed  = &16FD    \ 1: he asked and wasn't paid
+invtick = &16FE
+mh      = &16F8    \ the way the car is actually going (lags the nose in a handbrake skid)
+copbump = &102C    \ police car that ran into the player (&FF: none)
+OFFSPR  = &1100    \ 1K: police officer sprites (8 headings x 2 frames), copied from bank B
+altf    = &102B    \ movers on alternate pictures (bit 7) and which half
+copsave = &10C0    \ 18: the player's state while a police car or officer moves   \ 1: the new bottom row is drawn after the switch
+pend    = &1030    \ 32: rows whose new column cells are still to draw    \ 1: the last row was even, csrc holds its tile pointers
+csrcl   = &1000    \ 8 + 8: tile pointers of the even row's new cells
+csrch   = &1008
+msgbuf  = &0F20     \ 20 characters + 0
+pwant   = &0F40     \ 40: the panel as it should be (2 rows of 20)
+pwcol   = &0F68     \ 40: and its colours
+pshow   = &0F90     \ 40: as it is on screen
+pscol   = &0FB8     \ 40
+ODMG    = &1560     \ damage of each parked car
+
+HF_MONEY = 1 : HF_RANK = 2 : HF_HEARTS = 4 : HF_LINE = 8 : HF_TIME = 16
+MAXHEALTH = 4
+JOB_CAR = 0 : JOB_PACKAGE = 1 : JOB_TAXI = 2 : JOB_HOT = 3 : JOB_HEIST = 4 : JOB_TOW = 5 : JOB_FARE = 6 : JOB_AMB = 7
+WRECKDMG = 32
+BIKEFAST = 72      \ a motorbike steers every frame below this speed, like a car above it
+BIKEHIT = 104      \ a motorbike crash this hard (near flat out, MAXV 112) throws you off: WASTED
+SPRAYCOST = 100
+
+
+\ cross-bank calls (code copied to FARCODE at start; see a87.6502)
+FARCODE = &0C80
+SPRBUF  = &0480    \ 128: sprites fetched from bank B (fetchb): any, then the player's own
+sprk    = &0436    \ 4: the bank B/C pictures in SPRBUF+64 (the player's) and SPRBUF+0 (the last other)
+cfa     = &0442    \ far calls by stub (tobk/tock): A, X, Y on the way
+cfx     = &0443
+cfy     = &0444
+farsa   = &0445    \ farX: A and flags on the way back
+farsf   = &0446
+cmsgbuf = &0448    \ 21: a bank C message, copied where bank B can see it
+cfp     = &1E      \ 2: a stub's inline target address
+BGFX    = &BB00    \ bank B: graphics bank A draws (wreckspr ...)
+WRECKSPR = &BB00 - &4000   \ as bank A sees it: &40-&7F pages = bank B
+TAXISPR = &BC00 - &4000    \ the taxi: 16 headings
+CGFX    = &A000    \ bank C: graphics bank A draws (the ambulance ...)
+AMBSPR  = CGFX + &4000      \ as bank A sees it: &E0-&FF pages = bank C
+DGFX    = &8100             \ bank D, the vehicle bank (Sant Antoni): pictures to &9FFF
+DSPR    = DGFX + &4000      \ as bank A sees it: &C1-&DF pages = bank D
+bankD   = &045F             \ the vehicle bank's number (RAM)
+bankE   = &10D3             \ the eighth bank's (the story: test 30; &045E is the M map's mpc, &10D2 copsave+18)
+TRACTMAX = 40                \ the tractor's top speed (a car's is 112)
+SPEEDING = 96                \ this fast past the police: bad driving (a star)
+HARBOURY = 63+NORTHY                \ rows from here down: the harbour (police patrols in the traffic)
+LYINGSPR = &BA80 - &4000   \ knocked flat: 2 pictures (head left / right)
+BANKB_GAME = &8008 : BANKB_NEWGAME = &800B : BANKB_SETMSG = &800E
+BANKB_HUDCLEAR = &8011 : BANKB_TITLEMSG = &8014 : BANKB_VER = &8017 : BANKB_LATE = &8018 : BANKB_EARLY = &801B : BANKB_INIT = &801E
+VERNUM = 30
