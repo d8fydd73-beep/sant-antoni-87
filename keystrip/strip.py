@@ -72,7 +72,7 @@ for t in range(0, 101, 10):
     c.line((x0+t)*mm, y*mm, (x0+t)*mm, (y + (3 if t % 50 == 0 else 1.8))*mm)
 c.setFont('Helvetica', 7); c.drawString((x0+102)*mm, (y-1)*mm, "100 mm")
 # the controls card
-cx, cy, cw, chh = x0, 18, 150, 66
+cx, cy, cw, chh = x0, 14, 150, 80
 c.setDash(2, 1.5); c.setLineWidth(0.5); c.rect(cx*mm, cy*mm, cw*mm, chh*mm); c.setDash()
 c.setFillColor(RED); c.rect(cx*mm, (cy+chh-9)*mm, cw*mm, 9*mm, stroke=0, fill=1)
 c.setFillColor(white); c.setFont('Helvetica-Bold', 11)
@@ -82,6 +82,8 @@ rows = [
     (":", "accelerate (on foot: walk)"),
     ("/", "brake, then reverse"),
     ("RETURN", "get in / out of a car, bike or boat"),
+    ("T", "tow truck: hook / let go  -  lorry: hitch / unhitch the trailer"),
+    ("P", "pause"),
     ("SPACE", "on foot: punch  -  at a lock or safe: hit the mark"),
     ("f0 - f9", "see the strip above"),
     ("Joystick", "press fire to switch it on: fire 1 drive, fire 2 = RETURN"),

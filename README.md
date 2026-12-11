@@ -13,7 +13,9 @@ before you sail away from Cala Salada at dawn.
 
 - A smooth-scrolling town of about 105 × 189 squares, with the West End, the
   harbour, the bay, S'Arenal and the countryside up to Cala Salada.
-- Cars, motorbikes, boats, a tow truck, a taxi, an ambulance and a lorry.
+- Cars, motorbikes, boats, a taxi and an ambulance. There's also a tow
+  truck at the scrapyard and a lorry at the warehouses, each with its own
+  jobs over the radio.
 - Police with wanted stars, roadblocks and a bent cop you can pay off.
 - Phone-box jobs: deliveries, taxi fares, car thefts, heists with a crew, and
   jail breaks.
@@ -58,6 +60,7 @@ function key strip.
 | : | accelerate (on foot: walk) |
 | / | brake, then reverse |
 | RETURN | get in or out of a car, bike or boat |
+| T | tow truck: hook or let go. Lorry: hitch or unhitch the trailer |
 | SPACE | on foot: punch. At a lock or safe: hit the mark |
 | f0 | status page (press again: the story so far; at a bent cop: pay him) |
 | f1–f6 | your six pockets: show or use what's in it; an empty one picks something up |

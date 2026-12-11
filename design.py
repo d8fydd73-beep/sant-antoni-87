@@ -303,7 +303,8 @@ START = (67, 82)                         # on the ferry quay, just off the boat
 BAR = (38, 65)                           # Mariano's bar on the West End: the first sale
 POLICEPT = PLACES['PRISON']
 PARKED = [(36, 77, 'TAXICOL'), (24, 77, 1), (63, 81, 0), (79, 50, 'AMBCOL'), (14, 45, 'BIKECOL'), (56, 64, 'BIKECOL'), (42, 30, 0), (63, 36, 1),
-          (70, 22, 2), (91, 43, 0), (98, 62, 1), (28, 57, 2), (49, 70, 0), (84, 78, 1), (91, 70, 2)]
+          (70, 22, 2), (91, 43, 0), (98, 62, 1), (28, 57, 2), (49, 70, 0), (84, 78, 1), (91, 70, 2),
+          (72, 32, 'TOWCOL'), (97, 36, 'LORRYCOL')]      # (the tow truck at the scrapyard, the lorry at the warehouses: 33.9)
 
 if __name__ == '__main__':
     ROADS = (ROAD, LANE, TRACK, ONEN, ONEE, ONES, ONEW, RV0, RV1, RH0, RH1)
