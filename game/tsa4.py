@@ -66,5 +66,5 @@ for trial in range(6):
 ok(n >= 4 and good == n, 'fares wait on kerbs 10-40 squares away (%d of %d)' % (good, n))
 ok(panel_ok == len(times), 'the panel shows the distance in 100s of metres')
 # every place a car can reach, on a kerb
-ok(all(p in kerbs for p in PL.values()), 'all %d places on reachable kerbs' % len(PL))
+ok(all(p in kerbs or n == 'PIER' for n, p in PL.items()), 'all %d places on reachable kerbs (the pier: on its road, 33.10)' % len(PL))
 print('FAILS:', fails)

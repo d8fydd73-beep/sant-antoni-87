@@ -50,4 +50,22 @@ run(S['TOWCOL'], 'tow truck', PL['SCRAPYRD'], 'TOWJOB0', GD.TOWJOBS, 240, 'TOW',
 m[S['wanted']] = 0; hold(b, 40)
 run(S['LORRYCOL'], 'lorry', (PL['WAREHSE'][0] + 7, PL['WAREHSE'][1] - 5), 'HAULJOB0', GD.HAULJOBS, 272, 'TRAILER', 'HAUL IT TO')
 t87.tv_picture(b, 'out/sa-lorry.png')
+# (33.10) a hot car to the pier: driven down the pier road and stopped on the spot
+def ppos(): return (m[S['pxh']] - S['XMARGIN'], m[S['pyh']] - S['MARGIN'])
+m[S['story']] = 2; m[SC['mstep']] = 0
+m[S['job']] = 6; m[S['jstate']] = 1; m[S['pjob']] = 1; m[S['mode']] = 1; m[S['pcol']] = 0; m[S['wanted']] = 0
+m[b.SB['jspray']] = 1; m[b.SB['jstole']] = 1
+hold(b, 6); jx, jy = m[S['jx']], m[S['jy']] - t87.NY
+print('target', (jx, jy), repr(ptext(b, 1)))
+put(50, 88); m[S['ph']] = 4; m[S['mh']] = 4; hold(b, 4)
+for k in range(400):
+    x, y = ppos(); s = m[S['ps']]; s = s - 256 if s > 127 else s
+    if m[S['jstate']] == 0: break
+    m[S['wanted']] = 0
+    if y < jy - 3: hold(b, 1, ':')
+    elif y < jy: hold(b, 1, ':' if s < 20 else '/')
+    elif y == jy and s > 0: hold(b, 1, '/')
+    elif y > jy: hold(b, 1, '/')
+    else: hold(b, 1)
+ok(m[S['jstate']] == 0 and abs(ppos()[0] - jx) <= 1, 'delivered on the pier road');print('at', ppos(), 'state', m[S['jstate']], repr(ptext(b, 1)), 'frames', k)
 print('FAILS:', fails)

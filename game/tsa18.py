@@ -46,6 +46,8 @@ hold(b, 80)
 # 2: the flyers on a bike
 to_mariano()
 ok(m[S['mstep']] == S['MFLY'], 'the flyers again')
+m[S['mode']] = 0; m[S['msgt']] = 0; hold(b, 4)
+ok('GET A MOTOR' in ptext(b, 1), 'on foot: told to get a motorbike (33.10), %r' % ptext(b, 1))
 m[S['mode']] = 1; m[S['pcol']] = 0; put(30, 64); hold(b, 8)
 ok(m[S['mcnt']] == 0, 'not in a car: on a motorbike')
 m[S['pcol']] = S['BIKECOL']

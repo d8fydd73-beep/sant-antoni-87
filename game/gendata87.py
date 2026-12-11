@@ -71,6 +71,10 @@ KERBS = sorted(set(KERBS) | {p for p in REACH if satile(*p) == mkmap.consts['T_G
 def snap(p): return min(KERBS, key=lambda k: (k[0] - p[0]) ** 2 + (k[1] - p[1]) ** 2)
 SA_PLACES.update({k: tuple(v) for k, v in mkmap.D.get('places', {}).items()})   # (the designed map's own)
 PLACES = [(n, snap(SA_PLACES[n])) for n, _ in PLACES]
+# (33.10) the pier's only 'kerb' is the one-square ledge Neus stands on, at the
+# water's edge: a car can't be driven onto it and stopped, so a car job there
+# could never be finished.  The pier road beside her instead (raw 50,178)
+PLACES = [(n, (50, 178) if n == 'PIER' else p) for n, p in PLACES]
 _bfs = {}
 def roaddist(a, b):
     if a not in _bfs:
@@ -129,7 +133,7 @@ def walkable(t): return t in (0, 1, 2, 3, 4, 5, 6, 12)   # road, pavement, grass
 def check():
     used = set()
     for n, (x, y) in PLACES:
-        assert (x, y) in KERBS, (n, x, y)          # (Sant Antoni: on a kerb a car can reach)
+        assert (x, y) in KERBS or (n == 'PIER' and (x, y) in REACH), (n, x, y)   # (Sant Antoni: on a kerb a car can reach; the pier: its road)
         assert (x, y) not in used; used.add((x, y))
         assert len(n) <= 8
         for r in (mkmap.D.get('carstop'), mkmap.D.get('pathstop')):   # (Sant Antoni: not where no vehicle may go)

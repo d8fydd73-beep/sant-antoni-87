@@ -852,8 +852,9 @@ FACTORY = 13                            \ (the places' order: gendata87)
     JSR clock : BCC mc_cf0
     JMP chfail
 .mc_cf0
-    LDA mode : BEQ mc_cf9
+    LDA mode : BEQ mc_cfm                    \ (33.10: on foot, the hint too)
     LDA pcol : CMP #BIKECOL : BEQ mc_cf1
+.mc_cfm
     LDA msgt : BNE mc_cf9
     LDX #LO(mc_m_bike) : LDY #HI(mc_m_bike) : JMP setmsg
 .mc_cf1
