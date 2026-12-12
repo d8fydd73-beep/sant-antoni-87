@@ -785,8 +785,12 @@ FLYBX = 39 : FLYBY = 147                    \ the street outside Mariano's
 \ elsewhere
 \ ---------------------------------------------------------------------------
 .eframe
+    JSR ewreck                               \ (33.17)
     \ in a stolen police car: five stars, held there (33.13)
     LDA pcol : CMP #COPCOL : BNE ef1 : LDA mode : BEQ ef1
+    LDA story : CMP #1 : BNE ef0p
+    LDA mstep : CMP #MCPOLGO : BEQ ef1       \ (33.18: Xavi's police car - the patrols take it for one of theirs)
+.ef0p
     LDA #MAXWANTED : STA wanted
     LDA #0 : STA wantedt : STA wantedt+1
 .ef1
@@ -825,3 +829,46 @@ FLYBX = 39 : FLYBY = 147                    \ the street outside Mariano's
     LDA #HF_HEARTS : ORA hudf : STA hudf
     RTS
 .ef_m_life EQUS "A LIFE MORE!        ", 0
+
+\ (33.17) the old wrecks: one taken to the crusher is gone for good (any
+\ put back at its home is taken off again), and from Pepe's land or the
+\ gang's finca, they pay you for clearing it once the crusher's message
+\ has had its turn
+.ewreck
+    LDA crushh : BEQ ew4
+    JSR ewbit : ORA wgone,X : STA wgone,X
+    LDY crushh : LDA wrown,Y : BEQ ew3       \ (nobody's: done)
+    LDX msgt : BNE ew4                       \ (wait for the crusher's message)
+    LDX #LO(ew_m_pepe) : LDY #HI(ew_m_pepe)
+    CMP #2 : BEQ ew2
+    LDX #LO(ew_m_gang) : LDY #HI(ew_m_gang)
+.ew2
+    LDA #WRBONUS : STA tmp : LDA #0 : STA tmp2
+    LDA money : CLC : ADC #WRBONUS : STA money
+    LDA money+1 : ADC #0 : STA money+1
+    LDA #HF_MONEY : ORA hudf : STA hudf
+    JSR costmsg
+.ew3
+    LDA #0 : STA crushh
+.ew4
+    \ one gone for good come back?  Off again (it's just been put out of sight)
+    LDY #NOBJ-1
+.ew5
+    LDA OTYPE,Y : CMP #OB_WRECK : BNE ew6
+    LDA OHOME,Y : BEQ ew6
+    STY tmp3 : JSR ewbit : LDY tmp3
+    AND wgone,X : BEQ ew6
+    LDA #OB_NONE : STA OTYPE,Y
+    LDA #0 : STA OHOME,Y
+.ew6
+    DEY : BNE ew5
+    RTS
+\ home A: X = its byte in wgone, A = its bit
+.ewbit
+    PHA : LSR A : LSR A : LSR A : TAX
+    PLA : AND #7 : TAY : LDA ew_bits,Y
+    RTS
+.ew_bits EQUB 1, 2, 4, 8, 16, 32, 64, 128
+WRBONUS = 50
+.ew_m_pepe EQUS "PEPE: GRACIES! `", 0
+.ew_m_gang EQUS "THE GANG PAYS `", 0

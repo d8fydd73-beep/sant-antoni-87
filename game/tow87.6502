@@ -274,7 +274,10 @@
     LDA #OB_NONE : STA OTYPE,X
     LDA #&FF : STA towobj
     LDA #25                                  \ a wreck: £25
-    LDY OCOL,X : BMI tcr2
+    LDY OCOL,X : BPL tcr1c
+    LDY OHOME,X : STY crushh                 \ (33.17: bank E - it's gone for good, and the owner's bonus)
+    CLC : RTS
+.tcr1c
     LDA ODMG,X : ASL A : STA tmp              \ a car: £100 less £2 a point of damage
     LDA #100 : SEC : SBC tmp
 .tcr2

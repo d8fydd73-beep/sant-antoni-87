@@ -766,7 +766,7 @@ MAXWANTED = 5
     LDA #0 : STA pscr
     LDX #NOBJ-1
 .bo1x
-    LDA OTYPE,X : CMP #OB_OFFICER : BNE bo9x
+    LDA OTYPE,X : CMP #OB_OFFICER : BEQ P%+5 : JMP bo9x
     LDA pxl : SEC : SBC OXL,X : STA dl : LDA pxh : SBC OXH,X : STA dh
     JSR absd : LDA dh : BNE bo9x : LDA dl : STA pscr+1
     LDA pyl : SEC : SBC OYL,X : STA dl : LDA pyh : SBC OYH,X : STA dh
@@ -780,8 +780,10 @@ MAXWANTED = 5
     STA pscr+1
     LDA ps : JSR absa : CMP #32 : BCC bo4x
     LDA pscr+1 : CMP #&A0 : BCS bo9x
-    \ run him down: he's out of it, and it's another star
-    LDA #OB_NONE : STA OTYPE,X
+    \ run him down: left lying (the ambulance can take him), and another star
+    LDA #OB_HURT : STA OTYPE,X                \ (33.16: was OB_NONE - he just vanished)
+    LDA #0 : STA OSPD,X : STA ODRAWN,X
+    LDA #NFX_THUD : JSR nfx
     LDY OLINK,X : CPY #&FF : BEQ bo3y
     LDA #&FF : STA OLINK,Y
 .bo3y

@@ -29,6 +29,9 @@ NHANG = 5
 .ga_gn1
     STA trust,X : STA ghost,X : DEX : BPL ga_gn1
     STA hthug : STA gmet : STA ambsv : STA assaults   \ (33.15)
+    STA crushh : LDX #4
+.ga_gn0
+    STA wgone,X : DEX : BPL ga_gn0              \ (33.17: the wrecks all back)
     LDA cred : STA lastcred : LDA cred+1 : STA lastcred+1
     LDA #&FF : LDX #NHANG-1
 .ga_gn2

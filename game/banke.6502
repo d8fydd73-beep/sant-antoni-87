@@ -90,6 +90,7 @@ ASSERT P% = &802D
 INCLUDE "status87.6502"
 INCLUDE "jobs87.6502"            \ (33.11: the places and jobs, for the f0 page THE JOB NOW)
 INCLUDE "club87.6502"
+INCLUDE "wrown87.6502"           \ (33.17: whose land each parked wreck is on - made by build87.py)
 .eend
 PRINT "bank E used", eend - estart, "bytes"
 SAVE "VICE87E", estart, &C000

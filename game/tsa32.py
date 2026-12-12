@@ -140,6 +140,21 @@ t87.hold(b, 2, 'S'); hold(b, 4)
 ok(m[R['sndon']] == 1, 'S just for a moment: still muted')
 t87.hold(b, 16, 'S'); hold(b, 4)
 ok(m[R['sndon']] == 0, 'S held: the sound on again')
+# (33.16) a policeman run down: left lying (ambulance-able), a thud, another star
+m[S['mode']] = 1; m[S['pcol']] = 0; m[S['wanted']] = 1; m[S['ph']] = 4; m[S['mh']] = 4
+for i in range(1, 24):
+    if m[S['OTYPE'] + i] in (1, S['OB_TRAF'], S['OB_WALKER'], S['OB_THUG'], S['OB_HURT'], S['OB_COP'], S['OB_OFFICER']): m[S['OTYPE'] + i] = 0
+m[S['OTYPE'] + T] = S['OB_OFFICER']; m[S['ODRAWN'] + T] = 0; m[S['OSPD'] + T] = 0; m[R['OLINK'] + T] = 255; m[S['OH'] + T] = 0
+m[S['OXH'] + T] = m[S['pxh']]; m[S['OXL'] + T] = m[S['pxl']]; m[S['OYH'] + T] = m[S['pyh']]; m[S['OYL'] + T] = (m[S['pyl']] + 0x60) & 255
+m[S['ps']] = 40
+for f in range(8):
+    t87.hold(b, 1, ':')
+    if m[S['OTYPE'] + T] != S['OB_OFFICER']: break
+m[S['ps']] = 0; hold(b, 6); t87.tv_picture(b, 'out/sa3316-copdown.png')
+print('    policeman run down: type', m[S['OTYPE'] + T], 'wanted', m[S['wanted']])
+ok(m[S['OTYPE'] + T] == S['OB_HURT'] and m[S['wanted']] >= 2, 'a policeman run down: left lying, another star')
+m[S['ps']] = 0; m[S['OTYPE'] + T] = 0; m[S['mode']] = 0; m[S['wanted']] = 0; hold(b, 10)
+for k in range(5): m[0x0DDD + k] = 0xFF        # (33.17: wrecks crushed - a new game has them back)
 # the last life: GAME OVER, its own screen; f0, and a new game off the ferry
 m[R['lives']] = 1; m[R['health']] = 1; m[R['ramt']] = 0; m[S['mode']] = 0
 car(S['OB_TRAF'], 40)
@@ -152,4 +167,5 @@ print('    after:', repr(msg()), 'lives', m[R['lives']], 'at', (m[S['pxh']] - S[
 ok(m[R['lives']] == 3 and (m[S['pxh']] - S['XMARGIN'], m[S['pyh']] - S['MARGIN'] + NY) == (67, 159), 'f0: a new game, three lives, off the ferry')
 quay = [i for i in range(1, 24) if m[S['OTYPE'] + i] == 1 and (m[S['OXH'] + i] - S['XMARGIN'], m[S['OYH'] + i] - S['MARGIN'] + NY) == (65, 158)]
 ok(len(quay) == 1, 'the car on the quay is back (33.15)')
+ok(list(m[0x0DDD:0x0DE2]) == [0] * 5, 'a new game: the crushed wrecks back (33.17)')
 print('FAILS:', fails)

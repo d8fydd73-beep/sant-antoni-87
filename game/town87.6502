@@ -41,6 +41,7 @@ PARKNEAR = 15
     LDX #NOBJ-1
 .pk2
     LDA OTYPE,X : CMP #OB_CAR : BEQ pk2a
+    CMP #OB_TOWED : BEQ pk2a                  \ (33.17: on the hook - no twin at home)
     CMP #OB_WRECK : BNE pk3
 .pk2a
     LDA OHOME,X : SEC : SBC #1 : CMP parki : BEQ pk5

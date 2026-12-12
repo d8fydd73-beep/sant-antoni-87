@@ -65,6 +65,8 @@ ok(cs < 24 and m[S['OTYPE'] + cs] == S['OB_CAR'] and m[S['OCOL'] + cs] == S['COP
 m[S['OTYPE'] + cs] = S['OB_NONE']; put(34, 129, True); m[S['pcol']] = S['COPCOL']; m[S['lastcar']] = cs; hold(b, 2)
 print('    in it:', repr(ptext(b, 1)), m[S['mstep']])
 ok(m[S['mstep']] == S['MCL0'] + 7, 'in the police car: to Paraiso')
+m[S['wanted']] = 0; hold(b, 4)
+ok(m[S['wanted']] == 0, 'Xavi\'s police car: no five stars - the patrols take it for one of theirs (33.18)')
 m[S['pcol']] = 1; hold(b, 2)
 ok(m[S['mstep']] == 0 and m[S['cchain']] == 3, 'resprayed: no use to Xavi (off)')
 stay(97, 150, 10); stay(97, 156, 10); stay(34, 124, 10)
