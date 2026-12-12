@@ -28,7 +28,7 @@ NHANG = 5
     LDX #NGANG-1 : LDA #0
 .ga_gn1
     STA trust,X : STA ghost,X : DEX : BPL ga_gn1
-    STA hthug : STA gmet
+    STA hthug : STA gmet : STA ambsv : STA assaults   \ (33.15)
     LDA cred : STA lastcred : LDA cred+1 : STA lastcred+1
     LDA #&FF : LDX #NHANG-1
 .ga_gn2

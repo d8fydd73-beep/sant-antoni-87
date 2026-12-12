@@ -258,14 +258,14 @@ tq      = &165C
     CMP #OB_THUG : BNE ro8
     LDA OTIM,X : CMP #226 : BCS ro8           \ (already flat on the ground)
 .ro2
-    LDA #&78 : JSR near : BCS ro8
+    LDA #&B0 : JSR near : BCS ro8             \ (33.15: was &78 - clipped by a car's side or corner counts)
     LDA ps : JSR absa : CMP #56 : BCS ro3
     \ not that fast: knocked flat (a walker: half get up and fight)
     LDA OTYPE,X : CMP #OB_WALKER : BNE ro2a
     JSR rnd : AND #&80 : ORA #&40 : STA ODMG,X
 .ro2a
     JSR knockdown
-    JSR baddrive
+    JSR cassault                              \ (33.15: an assault - two and it's a star; bank C)
     JMP ro8
 .ro3
     LDA #OB_HURT : STA OTYPE,X                \ (left lying: the ambulance can take them)

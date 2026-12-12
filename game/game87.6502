@@ -679,11 +679,9 @@
     DEC lives : BNE ws1
     \ game over (33.11): its own screen (bank E, by way of C and D), then
     \ start again from nothing, off the ferry as at the start
-    JSR cgover
+    JSR cgover                               \ (bank E puts you off the ferry, too)
     JSR newgame
-    LDA #&80 : STA pxl : STA pyl
-    LDA #STARTX+XMARGIN : STA pxh : LDA #STARTY+MARGIN : STA pyh
-    LDA #4 : STA ph
+    JSR initobjs                             \ (33.15: the town's cars back as at the start - the one on the quay)
     JMP respawn2
 .ws1
     LDA #MAXHEALTH : STA health

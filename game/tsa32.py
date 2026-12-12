@@ -63,6 +63,11 @@ m[S['mode']] = 1; m[S['pcol']] = 0; m[R['ramt']] = 0
 car(S['OB_TRAF'], 20); bump(60)
 print('    in a car:', repr(msg()), 'angryt', m[R['angryt']])
 ok(m[R['angryt']] >= 140 and 'RAGE' in msg(), 'in a car, rammed: road rage')
+# (33.14) a faster car hitting you: his fault - no road rage
+m[R['angry']] = 255; m[R['angryt']] = 0; m[R['ramt']] = 0; m[S['msgt']] = 0
+car(S['OB_TRAF'], 70); bump(50)
+print('    he hit you, going faster: angry', m[R['angry']])
+ok(m[R['angry']] == 255, 'a faster car ran into you: no road rage')
 # a garage (or a lock-up): he calms down
 import json; _gar = json.load(open('../tiles_design.json'))['garages'][0]
 put(_gar[0], _gar[1]); m[S['mode']] = 1; m[S['pcol']] = 0; m[S['wanted']] = 0; hold(b, 4)
@@ -93,6 +98,48 @@ lv = m[R['lives']]
 m[R['rank']] = m[R['rank']] + 1; hold(b, 30)                # (as bank B's checkrank does; bank C looks once a second)
 print('    rank', m[R['rank']], 'lives', lv, '->', m[R['lives']])
 ok(m[R['lives']] == lv + 1, 'promoted: a life more')
+# (33.15) run over: a walker the car's side clips (0.6 of a square off centre) counts
+m[S['mode']] = 1; m[S['pcol']] = 0; m[S['wanted']] = 0; m[S['ph']] = 4; m[S['mh']] = 4
+for i in range(1, 24):
+    if m[S['OTYPE'] + i] in (1, S['OB_TRAF'], S['OB_WALKER'], S['OB_THUG'], S['OB_HURT']): m[S['OTYPE'] + i] = 0
+m[S['OTYPE'] + T] = S['OB_WALKER']; m[S['OCOL'] + T] = 2; m[S['ODRAWN'] + T] = 0; m[S['OSPD'] + T] = 0; m[R['ODMG'] + T] = 0
+m[S['OXH'] + T] = m[S['pxh']]; m[S['OXL'] + T] = (m[S['pxl']] + 0x98) & 255; m[S['OYH'] + T] = m[S['pyh']] + 1; m[S['OYL'] + T] = m[S['pyl']]
+m[S['ps']] = 40; m[R['assaults']] = 0
+for f in range(12):
+    t87.hold(b, 1, ':')
+    if m[S['OTYPE'] + T] != S['OB_WALKER'] or m[R['ODMG'] + T]: break
+print('    clipped walker: type', m[S['OTYPE'] + T], 'ODMG', hex(m[R['ODMG'] + T]), 'assaults', m[R['assaults']])
+ok(m[S['OTYPE'] + T] != S['OB_WALKER'] or m[R['ODMG'] + T], 'a walker clipped by the car\'s side: run over')
+m[S['ps']] = 0; m[S['OTYPE'] + T] = 0; m[S['mode']] = 0; m[S['wanted']] = 0; hold(b, 10)
+# (33.15) assaults: punch one walker, let off; a second, a star (no police about)
+def walker():
+    m[S['OTYPE'] + T] = S['OB_WALKER']; m[S['OCOL'] + T] = 2; m[S['ODRAWN'] + T] = 0; m[S['OSPD'] + T] = 0; m[R['ODMG'] + T] = 0
+    m[S['OXH'] + T] = m[S['pxh']]; m[S['OXL'] + T] = m[S['pxl']]; m[S['OYH'] + T] = m[S['pyh']]; m[S['OYL'] + T] = (m[S['pyl']] + 0x60) & 255
+for i in range(1, 24):
+    if m[S['OTYPE'] + i] in (S['OB_COP'], S['OB_OFFICER']): m[S['OTYPE'] + i] = 0
+m[S['story']] = 2; m[R['assaults']] = 0; m[S['wanted']] = 0
+put(46, 147); m[S['mode']] = 0; hold(b, 6)
+walker(); t87.hold(b, 2, 'SPC'); hold(b, 14)
+print('    one punch: assaults', m[R['assaults']], 'wanted', m[S['wanted']], 'copseen', m[R['copseen']])
+ok(m[R['assaults']] == 1 and m[S['wanted']] == 0, 'one person hit: let off')
+walker(); t87.hold(b, 2, 'SPC'); hold(b, 14)
+print('    two: assaults', m[R['assaults']], 'wanted', m[S['wanted']])
+ok(m[S['wanted']] == 1, 'a second: a star')
+m[S['OTYPE'] + T] = 0; m[S['wanted']] = 0
+for i in range(270): hold(b, 1)
+ok(m[R['assaults']] < 2, 'ten seconds on, one forgotten (%d)' % m[R['assaults']])
+# (33.15) lives: five patients saved, and a story mission done
+lv = m[R['lives']]; m[R['ambsv']] = 5; m[S['msgt']] = 0; hold(b, 4)
+print('    five patients:', lv, '->', m[R['lives']], 'ambsv', m[R['ambsv']], repr(msg()))
+ok(m[R['lives']] == lv + 1 and m[R['ambsv']] == 0 and 'LIFE' in msg(), 'five patients saved: a life more')
+lv = m[R['lives']]; m[S['msgt']] = 0; m[SC['mchain']] += 1; hold(b, 4)
+ok(m[R['lives']] == lv + 1, 'a story mission done: a life more')
+# (33.15) S, muted: only held a moment, it stays muted; held, it toggles
+m[R['sndon']] = 1; t87.KEY['S'] = 82
+t87.hold(b, 2, 'S'); hold(b, 4)
+ok(m[R['sndon']] == 1, 'S just for a moment: still muted')
+t87.hold(b, 16, 'S'); hold(b, 4)
+ok(m[R['sndon']] == 0, 'S held: the sound on again')
 # the last life: GAME OVER, its own screen; f0, and a new game off the ferry
 m[R['lives']] = 1; m[R['health']] = 1; m[R['ramt']] = 0; m[S['mode']] = 0
 car(S['OB_TRAF'], 40)
@@ -103,4 +150,6 @@ ok(m[R['lives']] == 0, 'the last life gone: waiting on the GAME OVER screen')
 raw(6, 'F0'); raw(10); hold(b, 20)
 print('    after:', repr(msg()), 'lives', m[R['lives']], 'at', (m[S['pxh']] - S['XMARGIN'], m[S['pyh']] - S['MARGIN'] + NY), 'money', m[S['money']])
 ok(m[R['lives']] == 3 and (m[S['pxh']] - S['XMARGIN'], m[S['pyh']] - S['MARGIN'] + NY) == (67, 159), 'f0: a new game, three lives, off the ferry')
+quay = [i for i in range(1, 24) if m[S['OTYPE'] + i] == 1 and (m[S['OXH'] + i] - S['XMARGIN'], m[S['OYH'] + i] - S['MARGIN'] + NY) == (65, 158)]
+ok(len(quay) == 1, 'the car on the quay is back (33.15)')
 print('FAILS:', fails)

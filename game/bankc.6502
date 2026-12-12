@@ -42,7 +42,8 @@ ASSERT P% = &804B
     EQUW chand                  \ &804E (where bank A's RAM code is kept: below)
     JMP crage                   \ &8050 (33.11, for bank B: a bump with the traffic)
     JMP cgover                  \ &8053 (33.11, for bank B: GAME OVER - on to bank D, then E)
-ASSERT P% = &8056
+    JMP cassault                \ &8056 (33.15, for bank B: you hit someone)
+ASSERT P% = &8059
 
 \ ---- calls back into bank B (and A): JSR tobk : EQUW address ----
 .endjob    JSR tobk : EQUW B_endjob
@@ -59,6 +60,7 @@ ASSERT P% = &8056
 .bsetmsg   JSR tobk : EQUW B_setmsg
 .morewanted JSR tobk : EQUW B_morewanted
 .churt     JSR tobk : EQUW B_hurt
+.bbaddrive JSR tobk : EQUW B_baddrive
 .bcostmsg  JSR tobk : EQUW B_costmsg
 .bhud      JSR tobk : EQUW B_hud
 .bhudflush JSR tobk : EQUW B_hudflush
@@ -136,7 +138,6 @@ ASSERT P% = &8056
     JMP distc
 
 .cframe
-    JSR clives                               \ (33.11: road rage off at a garage; a life a promotion)
     JSR tractspawn                           \ (Sant Antoni: a farmer ploughing, up by the farms)
     \ ---- cars you've driven and left: back where they came from ----
     \ getting in and out: which car, and where it lives

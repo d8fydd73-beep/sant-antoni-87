@@ -77,6 +77,7 @@ INCLUDE "traffic87.6502"
 .cwater    JSR tock : EQUW &803F
 .crage     JSR tock : EQUW &8050      \ (33.11: a bump with the traffic - road rage, or knocked down on foot)
 .cgover    JSR tock : EQUW &8053      \ (33.11: GAME OVER, its screen)
+.cassault  JSR tock : EQUW &8056      \ (33.15: you hit someone - two and it's a star)
 INCLUDE "sound87.6502"
 INCLUDE "glyphs87.6502"
 PRINT "bank B code ends", ~P%

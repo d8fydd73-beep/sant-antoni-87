@@ -28,7 +28,7 @@ ok((52, 99) in [of(i) for i in boats()], 'back near: there again')
 # Neus at the pier end: her run
 hold(b, 20)
 NX, NY = SC['NEUSX'], SC['NEUSY']
-neus = [i for i in range(1, 24) if m[S['OTYPE'] + i] == S['OB_WALKER'] and of(i) == (NX, NY)]
+neus = [i for i in range(1, 24) if m[S['OTYPE'] + i] == S['OB_WALKER'] and of(i) == (NX, NY) and m[b.SB['OPLAN'] + i] == 0xFE]   # (33.15: standing there - not a passer-by on her square)
 ok(len(neus) == 1, 'Neus at the end of the long pier')
 put(NX, NY - 1); hold(b, 6)
 print('    Neus:', repr(ptext(b, 1)), 'story', v(b, 'story'), 'mstep', m[SC['mstep']], 'met', m[S['gmet']], 'trust', m[S['trust'] + 1])

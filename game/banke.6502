@@ -21,7 +21,8 @@ GUARD &C000
     JMP cldone                  \ &8021 (test 32: SHIFT-f9 skips a club money mission)
     JMP flybike                 \ &8024 (33.11: Mariano's flyers, not on a bike yet)
     JMP gameover                \ &8027 (33.11: no lives left - GAME OVER, its screen)
-ASSERT P% = &802A
+    JMP eframe                  \ &802A (33.15: every frame, from bank D)
+ASSERT P% = &802D
 \ ---- calls into the other banks ----
 .etoak
     STA cfa : STX cfx : STY cfy

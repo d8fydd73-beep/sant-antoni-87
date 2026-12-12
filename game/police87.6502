@@ -432,7 +432,7 @@ MAXWANTED = 5
 .pu5
     JSR knockdown
 .pu7
-    JMP baddrive
+    JMP cassault                              \ (33.15: an assault - two and it's a star; bank C)
 .pu8
     DEX : BNE pu1
 .pu9

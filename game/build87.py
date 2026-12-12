@@ -52,7 +52,7 @@ romb = bytearray(b.mem[0x8000:0xC000])
 usedb = b.syms['bend'] - 0x8000
 
 # ---- bank C, with bank B's addresses ----
-BEXPORT = ['nfx', 'morewanted', 'endjob', 'jb8', 'losecred', 'addcred', 'settarget', 'settxy', 'sfx', 'spawncar', 'setmsg', 'costmsg', 'hud', 'hudflush', 'hush', 'pch', 'lkhide', 'hurt', 'm_rage', 'm_knock']
+BEXPORT = ['nfx', 'morewanted', 'endjob', 'jb8', 'losecred', 'addcred', 'settarget', 'settxy', 'sfx', 'spawncar', 'setmsg', 'costmsg', 'hud', 'hudflush', 'hush', 'pch', 'lkhide', 'hurt', 'm_rage', 'm_knock', 'baddrive']
 import re as _re
 _have = set()
 for _f in ('defs87.6502', 'gfxconst87.6502', 'asyms87.6502'):

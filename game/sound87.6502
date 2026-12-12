@@ -106,8 +106,7 @@ sirdist = &16F6    \ the nearest police car (tiles)
     \ S: sound off / on
     LDA #129 : LDX #256-82 : LDY #&FF : JSR &FFF4
     TXA : BEQ sn0
-    LDA skey : BNE sn1
-    INC skey
+    INC skey : LDA skey : CMP #4 : BNE sn1    \ (33.15: held for 4 frames, not a stray reading)
     LDA sndon : EOR #1 : STA sndon
     JSR hush
     JMP sn1

@@ -774,4 +774,54 @@ FLYBX = 39 : FLYBY = 147                    \ the street outside Mariano's
 .go3
     JSR dframe : JSR f0q : BEQ go3
     LDA #&40 : ORA invk : STA invk
+    \ (33.15) and the new game starts off the ferry
+    LDA #&80 : STA pxl : STA pyl
+    LDA #STARTX+XMARGIN : STA pxh : LDA #STARTY+MARGIN : STA pyh
+    LDA #4 : STA ph
     RTS
+
+\ ---------------------------------------------------------------------------
+\ (33.15) every frame (bank D's mud): the odds and ends there's no room for
+\ elsewhere
+\ ---------------------------------------------------------------------------
+.eframe
+    \ in a stolen police car: five stars, held there (33.13)
+    LDA pcol : CMP #COPCOL : BNE ef1 : LDA mode : BEQ ef1
+    LDA #MAXWANTED : STA wanted
+    LDA #0 : STA wantedt : STA wantedt+1
+.ef1
+    \ in a garage or a lock-up: road rage calms down (33.12)
+    LDA garlock : BEQ ef2
+    LDA angry : BMI ef2
+    LDA #0 : STA angryt
+.ef2
+    \ the people you've hit: one forgotten every ten seconds or so
+    LDA sndf : BNE ef3
+    LDA assaults : BEQ ef3 : DEC assaults
+.ef3
+    \ lives: a promotion (33.12) ...
+    LDA rank : CMP prank : BEQ ef4
+    STA prank : BCC ef4                      \ (down a rank, or a new game: just noted)
+    JSR elife1
+.ef4
+    \ ... each story mission done (Mariano's, the harbour's, the club's, the bus) ...
+    LDA okstate : LSR A : CLC : ADC mchain : ADC hchain : ADC cchain
+    CMP pchain : BEQ ef5
+    STA pchain : BCC ef5
+    JSR elife
+.ef5
+    \ ... and every five patients the ambulance gets to the Centre de Salut
+    LDA ambsv : CMP #5 : BCC ef9
+    SBC #5 : STA ambsv
+    JMP elife
+.ef9
+    RTS
+.elife
+    LDA msgt : BNE elife1                    \ (a job's own message showing: that wins - the panel shows the life)
+    LDX #LO(ef_m_life) : LDY #HI(ef_m_life) : JSR setmsg
+.elife1
+    LDA lives : CMP #9 : BCS ef9
+    INC lives
+    LDA #HF_HEARTS : ORA hudf : STA hudf
+    RTS
+.ef_m_life EQUS "A LIFE MORE!        ", 0

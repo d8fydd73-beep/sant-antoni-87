@@ -127,7 +127,7 @@ TRACKMAX = 80                                 \ on a dirt track
     JSR hurtq
     JSR jcarq
     JSR laylow
-    JSR copcarq                              \ (33.13: in a police car - five stars)
+    JSR eframe                               \ (33.15, bank E: a police car's five stars, lives, ...)
     JSR carstop
     \ a boat goes on the water, anything else on land
     LDX #C_CAR : LDA pcol : CMP #BOATCOL : BNE md_b
@@ -189,10 +189,12 @@ TRACKMAX = 80                                 \ on a dirt track
 .md9
     RTS
 
-\ a motorbike off the road, going at a lick: now and then it twitches a
-\ sixteenth of a turn one way or the other (if it still fits)
+\ a motorbike on rough ground (a field, a track, sand), going at a lick: now
+\ and then it twitches a sixteenth of a turn one way or the other (if it
+\ still fits).  (33.15: not on the pavements and footpaths in town any more -
+\ Dafydd found it lurching him into things there)
 .wobble
-    LDA mdtile : CMP #T_PAVE : BCC wb9          \ (on the road: steady)
+    LDA mudcap : CMP #255 : BEQ wb9           \ (the road, a pavement, a square: steady)
     LDA ps : JSR absa : CMP #WOBBLEV : BCC wb9
     JSR drnd : AND #WOBBLER : BNE wb9          \ (one look in 16: about one a second)
     LDA ph : PHA
@@ -657,10 +659,3 @@ NNAV = 5
     DEX : BNE jq2
     RTS
 
-\ (33.13) driving a stolen police car: five stars, held there while you're in it
-.copcarq
-    LDA pcol : CMP #COPCOL : BNE cc9 : LDA mode : BEQ cc9
-    LDA #MAXWANTED : STA wanted
-    LDA #0 : STA wantedt : STA wantedt+1
-.cc9
-    RTS

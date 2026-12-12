@@ -122,6 +122,7 @@
     LDA money+1 : ADC tmp2 : STA money+1
     LDA #HF_MONEY : ORA hudf : STA hudf
     LDA #SFX_JOB : JSR sfx
+    LDA pats : CLC : ADC ambsv : STA ambsv      \ (33.15: patients saved - five, a life; bank E)
     LDA pats : ASL A : ADC pats : PHA          \ (cred: 3 a patient)
     LDA #0 : STA pats : STA ambt : STA toff : STA tfares
     LDX #LO(m_saved) : LDY #HI(m_saved) : JSR costmsg

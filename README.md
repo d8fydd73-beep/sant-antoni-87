@@ -72,8 +72,10 @@ function key strip.
 **Hearts and lives:** the four hearts on the panel empty as you're hurt, and
 come back one every 15 seconds. Lose them all and you're WASTED: a life
 gone (the number beside the hearts), £100 for the hospital, and you're out
-on foot outside the Centre de Salut. Each promotion is a life more. Lose
-the last life and it's GAME OVER: the story starts again, off the ferry.
+on foot outside the Centre de Salut. You earn a life more with each
+promotion, each story mission you finish, and every five patients the
+ambulance gets to the Centre de Salut (up to 9). Lose the last life and it's
+GAME OVER: the story starts again, off the ferry.
 
 The panel's arrow points to where you're going. The number beside it is the
 distance in tens of squares, and a flashing yellow square marks the spot.
