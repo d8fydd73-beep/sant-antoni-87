@@ -616,6 +616,23 @@ NC_LOCK = 48 : NC_COP = 56 : NC_BANK = 64 : NC_LAUR = 80 : NC_COVE = 88 : NC_SEA
     LDA pty : CMP #3 : BCC theend
     RTS
 
+\ (33.20, for testing) SHIFT-CTRL-f9: straight to the end - every mission
+\ done, the stars gone, on foot on Cala Salada's beach with the boat waiting
+.skipend
+    LDA #4 : STA mchain : STA hchain
+    LDA #2 : STA okstate
+    LDA #NCLUB+1 : STA cchain
+    LDA #100 : STA trust : STA trust+1 : STA trust+2
+    LDA gmet : ORA #15 : STA gmet
+    LDA #0 : STA wanted : STA jstate : STA cpt : STA mode : STA ps
+    LDA #1 : STA story
+    LDA #MCSAIL : STA mstep
+    LDA #&FF : STA mslot : STA ccar
+    LDA #COVEX+XMARGIN : STA pxh : LDA #COVEY+2+MARGIN : STA pyh
+    LDA #&80 : STA pxl : STA pyl
+    JSR resetview
+    LDX #LO(cl_m_skend) : LDY #HI(cl_m_skend) : JMP setmsg
+.cl_m_skend EQUS "TEST: TO THE BOAT   ", 0
 \ ---------------------------------------------------------------------------
 \ THE END: the game stops for it (as the status screen), then f0 to go on
 \ round the town as before

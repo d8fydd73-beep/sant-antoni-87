@@ -85,6 +85,7 @@ INCLUDE "dgfx87.6502"
 .ecldone   JSR dtoe : EQUW &8021      \ (bank E: a club money mission done - the skip key)
 .dgover    JSR dtoe : EQUW &8027      \ (33.11, bank E: GAME OVER)
 .eframe    JSR dtoe : EQUW &802A      \ (33.15, bank E: every frame's odds and ends)
+.eskipend  JSR dtoe : EQUW &802D      \ (33.20, bank E: testing - to the end)
 .eflybike  JSR dtoe : EQUW &8024      \ (33.11, bank E: the flyers - a bike to get on)
 \ a message here with a number after it (tmp, tmp2)
 .costmsg

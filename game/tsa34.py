@@ -63,4 +63,20 @@ print('    out of it:', m[S['mode']], 'mstep', m[S['mstep']] - MCL0, 'ccar', m[S
 ok(m[S['mode']] == 0 and m[S['mstep']] == MCPOLGO and len(cops) == 1 and m[S['ccar']] == cops[0], 'out of it: still the job, the car followed to its new slot (33.18)')
 beside(cops[0]); hold(b, 2); t87.hold(b, 2, 'RET'); hold(b, 4)
 ok(m[S['mode']] == 1 and m[S['mstep']] == MCPOLGO and m[S['lastcar']] == m[S['ccar']], 'back in: still the job')
+# (33.20) SHIFT-CTRL-f9: straight to the end - the boat waiting, and sailing off finishes it
+m[S['mode']] = 0; m[S['pcol']] = 0; m[S['story']] = 2; m[S['mstep']] = 0; m[S['cchain']] = 0; m[S['mchain']] = 0
+for i in range(1, 24): m[S['OTYPE'] + i] = 0
+put(60, 140); hold(b, 10)
+t87.KEY['CTRL'] = 2
+t87.hold(b, 4, 'SHIFT', 'CTRL', 'F9'); hold(b, 20)
+bs = vehicles(S['BOATCOL'])
+print('    skipped to the end:', 'story', m[S['story']], 'mstep', m[S['mstep']] - MCL0, 'at', (m[S['ptx']], m[S['pty']] + NY), 'boats', bs, repr(ptext(b, 1)))
+ok(m[S['story']] == 1 and m[S['mstep']] == MCSAIL and m[S['mchain']] == 4 and m[S['cchain']] == 7 and len(bs) == 1, 'SHIFT-CTRL-f9: on the beach, the boat waiting')
+ok(check_map(b) == 0, 'the screen drawn there')
+beside(bs[0], 1); hold(b, 2); t87.hold(b, 2, 'RET'); hold(b, 6)
+ok(m[S['mstep']] == MCSAILGO, 'aboard')
+m[S['pyh']] = 2 - NY + S['MARGIN']
+b.run(until_vsync=b.vsync + 30, max_cycles=40 * 300000)      # (THE END stops the game: no frame end to wait for)
+print('    out to sea: cchain', m[S['cchain']])
+ok(m[S['cchain']] == 8, 'north off the map: THE END')
 print('FAILS:', fails)

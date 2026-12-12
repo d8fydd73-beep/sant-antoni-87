@@ -445,11 +445,18 @@ crx = &10FE
 \ mission's offered.  At the start: Mariano met, the crowbar given.
 \ ---------------------------------------------------------------------------
 skipk = &10FF
+.sk_up
+    LDA #0 : STA skipk
+.sk9
+    RTS
 .skipq
     LDX #&88 : JSR skkey : BNE sk_up   \ f9
     LDX #&FF : JSR skkey : BNE sk_up   \ SHIFT
     LDA skipk : BNE sk9                       \ (once a press)
     INC skipk
+    LDX #&FE : JSR skkey : BNE sk_n0  \ (33.20) CTRL too: straight to the end (bank E)
+    JMP eskipend
+.sk_n0
     LDA story : BNE sk1
     \ the start: off the ferry
     LDA #TRUSTMEET : STA trust
@@ -474,10 +481,6 @@ skipk = &10FF
 .sk_msg
     LDA #SFX_BEEP : JSR sfx
     LDX #LO(sk_m) : LDY #HI(sk_m) : JMP setmsg
-.sk_up
-    LDA #0 : STA skipk
-.sk9
-    RTS
 .skkey
     LDY #&FF : LDA #129 : JSR osbyte
     CPX #&FF

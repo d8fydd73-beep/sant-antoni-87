@@ -22,7 +22,8 @@ GUARD &C000
     JMP flybike                 \ &8024 (33.11: Mariano's flyers, not on a bike yet)
     JMP gameover                \ &8027 (33.11: no lives left - GAME OVER, its screen)
     JMP eframe                  \ &802A (33.15: every frame, from bank D)
-ASSERT P% = &802D
+    JMP skipend                 \ &802D (33.20, testing: SHIFT-CTRL-f9 - straight to the boat at the end)
+ASSERT P% = &8030
 \ ---- calls into the other banks ----
 .etoak
     STA cfa : STX cfx : STY cfy
