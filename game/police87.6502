@@ -88,7 +88,9 @@ MAXWANTED = 5
     LDX bumpobj : CPX #&FF : BEQ po2
     LDA #&FF : STA bumpobj
     LDA OTYPE,X : CMP #OB_TRAF : BNE po1c
-    \ you rammed a car in the traffic: if the police saw, a star
+    \ you rammed a car in the traffic: if the police saw, a star (33.13: not
+    \ on foot - then it's you that got run over)
+    LDA mode : BEQ po1t
     LDA copseen : BEQ po1t
     LDA lasthit : CMP #24 : BCC po1t
     TXA : PHA : JSR baddrive : PLA : TAX

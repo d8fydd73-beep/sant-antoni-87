@@ -127,6 +127,7 @@ TRACKMAX = 80                                 \ on a dirt track
     JSR hurtq
     JSR jcarq
     JSR laylow
+    JSR copcarq                              \ (33.13: in a police car - five stars)
     JSR carstop
     \ a boat goes on the water, anything else on land
     LDX #C_CAR : LDA pcol : CMP #BOATCOL : BNE md_b
@@ -654,4 +655,12 @@ NNAV = 5
     LDA #OB_NONE : STA OTYPE,X
 .jq3
     DEX : BNE jq2
+    RTS
+
+\ (33.13) driving a stolen police car: five stars, held there while you're in it
+.copcarq
+    LDA pcol : CMP #COPCOL : BNE cc9 : LDA mode : BEQ cc9
+    LDA #MAXWANTED : STA wanted
+    LDA #0 : STA wantedt : STA wantedt+1
+.cc9
     RTS

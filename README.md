@@ -60,7 +60,7 @@ function key strip.
 | Z / X | steer left / right |
 | : | accelerate (on foot: walk) |
 | / | brake, then reverse |
-| RETURN | get in or out of a car, bike or boat |
+| RETURN | get in or out of a car, bike or boat (a police car too, once its officer's out - five stars) |
 | T | tow truck: hook or let go. Lorry: hitch or unhitch the trailer |
 | SPACE | on foot: punch. At a lock or safe: hit the mark |
 | f0 | status page; press again for the story so far, and again for the job you're on and what to do (at a bent cop: pay him) |

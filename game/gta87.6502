@@ -438,7 +438,11 @@ MAXREV = 40
     LDX #NOBJ-1
 .gi1
     LDA OTYPE,X : CMP #OB_CAR : BEQ gi1a
-    CMP #OB_TRAF : BEQ P%+5 : JMP gi8
+    CMP #OB_TRAF : BEQ gi1a
+    CMP #OB_COP : BNE gi1x                \ (33.13: a police car, its officer out of it)
+    LDY &15D8,X : BPL gi1a                \ (OLINK, police87: his officer, &FF when he's in it)
+.gi1x
+    JMP gi8
 .gi1a
     LDA pxl : SEC : SBC OXL,X : STA dl : LDA pxh : SBC OXH,X : STA dh
     JSR absd : LDA dh : BEQ P%+5 : JMP gi8 : LDA dl : CMP #224 : BCC P%+5 : JMP gi8

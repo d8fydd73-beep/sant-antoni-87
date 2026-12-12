@@ -1,4 +1,5 @@
-"""Sant Antoni (33.12): on foot, walking into a car is no road rage - a moving
+"""Sant Antoni (33.12, 33.13): run over on foot with the police watching is no star; a police car whose officer is out can be stolen - five stars.
+ on foot, walking into a car is no road rage - a moving
 one knocks you down (a heart); in a car, ramming one is road rage, and a
 garage calms him down; no stars on an ambulance call; a life a promotion;
 and GAME OVER has its own screen, then a new game off the ferry."""
@@ -28,6 +29,31 @@ m[R['health']] = 4; m[R['angry']] = 255; m[R['ramt']] = 0
 car(S['OB_TRAF'], 40); bump()
 print('    on foot, moving car:', repr(msg()), 'health', m[R['health']], 'angry', m[R['angry']])
 ok(m[R['health']] == 3 and m[R['angry']] == 255 and 'KNOCKED' in msg(), 'on foot, a moving car: knocked down, a heart; no road rage')
+# (33.13) run over on foot with the police watching: still no star - you're the victim
+m[R['health']] = 4; m[R['ramt']] = 0; m[S['wanted']] = 0
+m[S['OTYPE'] + 22] = S['OB_COP']; m[S['OCOL'] + 22] = S['COPCOL']; m[S['OSPD'] + 22] = 0; m[S['ODRAWN'] + 22] = 0
+m[S['OXH'] + 22] = m[S['pxh']] + 3; m[S['OYH'] + 22] = m[S['pyh']]; m[S['OXL'] + 22] = m[S['OYL'] + 22] = 0x80; m[R['OLINK'] + 22] = 255
+hold(b, 2); car(S['OB_TRAF'], 40); bump()
+print('    run over, police watching: copseen', m[R['copseen']], 'wanted', m[S['wanted']], 'health', m[R['health']])
+ok(m[R['copseen']] and m[S['wanted']] == 0 and m[R['health']] == 3, 'run over with the police watching: a heart, no star')
+m[S['OTYPE'] + 22] = 0; m[S['wanted']] = 0; hold(b, 4)
+# (33.13) a police car: not while its officer's in it; once he's out, yours - five stars
+def copcar(off):
+    m[S['OTYPE'] + 22] = S['OB_COP']; m[S['OCOL'] + 22] = S['COPCOL']; m[S['OSPD'] + 22] = 0; m[S['ODRAWN'] + 22] = 0
+    m[S['OXH'] + 22] = m[S['pxh']]; m[S['OYH'] + 22] = m[S['pyh']]; m[S['OXL'] + 22] = m[S['pxl']]; m[S['OYL'] + 22] = (m[S['pyl']] + 0x60) & 255
+    m[R['OLINK'] + 22] = off
+m[S['mode']] = 0; copcar(255); t87.hold(b, 2, 'RET'); hold(b, 4)
+ok(m[S['mode']] == 0, 'a police car with its officer in it: you can\'t get in')
+m[S['OTYPE'] + 23] = S['OB_OFFICER']; m[S['OXH'] + 23] = m[S['pxh']] + 4; m[S['OYH'] + 23] = m[S['pyh']]; m[R['OLINK'] + 23] = 22
+copcar(23); m[S['wanted']] = 0; t87.hold(b, 2, 'RET'); hold(b, 4)
+print('    the officer out: mode', m[S['mode']], 'pcol', m[S['pcol']], 'wanted', m[S['wanted']])
+ok(m[S['mode']] == 1 and m[S['pcol']] == S['COPCOL'] and m[S['wanted']] == 5, 'his officer out: in you get - five stars')
+hold(b, 6); t87.hold(b, 2, 'RET'); hold(b, 4)
+m[S['mode']] = 0; m[S['pcol']] = 0; m[S['wanted']] = 0
+for i in (22, 23): m[S['OTYPE'] + i] = 0
+for i in range(1, 24):
+    if m[S['OTYPE'] + i] in (1, S['OB_COP'], S['OB_OFFICER']): m[S['OTYPE'] + i] = 0
+hold(b, 10)
 # on foot: a parked (still) one - nothing
 m[R['health']] = 4; m[R['ramt']] = 0; hold(b, 4)
 car(S['OB_TRAF'], 0); bump()
