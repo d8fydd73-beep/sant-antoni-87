@@ -402,12 +402,20 @@ NC_LOCK = 48 : NC_COP = 56 : NC_BANK = 64 : NC_LAUR = 80 : NC_COVE = 88 : NC_SEA
     LDA #DOORX : LDY #DOORY : JSR cthere : BCS cl_pg9
     JMP cldone
 .cl_pg5
-    \ out of it: back to it, wherever it is (gone: off)
+    \ out of it: back to it, wherever it is (gone: off).  (33.18: getting out
+    \ parks it in a new slot - follow it, as the Merc does)
+    LDA mode : BNE cl_pg6
+    LDY lastcar : CPY #NOBJ : BCS cl_pg6
+    LDA OTYPE,Y : CMP #OB_CAR : BNE cl_pg6
+    LDA OCOL,Y : CMP #COPCOL : BNE cl_pg6
+    STY ccar
+.cl_pg6
     LDY ccar : LDA OTYPE,Y : CMP #OB_CAR : BNE cl_pg8
     LDA OXH,Y : SEC : SBC #XMARGIN : STA jx
     LDA OYH,Y : SEC : SBC #MARGIN : STA jy
     LDX #NC_COP : JSR setname
-    LDA OCOL,Y : CMP #COPCOL : BEQ cl_pg9
+    LDY ccar                                 \ (33.18: setname doesn't keep Y - out of it, it read
+    LDA OCOL,Y : CMP #COPCOL : BEQ cl_pg9    \  some other car's colour: always "resprayed")
     LDX #LO(cl_m_sprayed) : LDY #HI(cl_m_sprayed) : JMP clfail
 .cl_pg8
     LDX #LO(cl_m_pollost) : LDY #HI(cl_m_pollost) : JMP clfail
@@ -573,7 +581,10 @@ NC_LOCK = 48 : NC_COP = 56 : NC_BANK = 64 : NC_LAUR = 80 : NC_COVE = 88 : NC_SEA
     LDX #LO(cl_m_boat) : LDY #HI(cl_m_boat) : JMP setmsg
 .cl_sa1
     LDY mslot : CPY #&FF : BEQ cl_sa2
-    LDA OTYPE,Y : CMP #OB_CAR : BEQ cl_sa3
+    LDA mode : BEQ cl_sa1o                   \ (33.18: aboard?  Its slot's empty then -
+    CPY lastcar : BEQ cl_sa3                 \  it was taken for gone: a boat a time)
+.cl_sa1o
+    LDA OTYPE,Y : CMP #OB_CAR : BEQ cl_sa9
     LDA #&FF : STA mslot                     \ (gone: another)
 .cl_sa2
     LDA #0 : STA tmp3
@@ -581,8 +592,6 @@ NC_LOCK = 48 : NC_COP = 56 : NC_BANK = 64 : NC_LAUR = 80 : NC_COVE = 88 : NC_SEA
     LDY mslot : CPY #&FF : BEQ cl_sa9
     LDX #LO(cl_m_boatis) : LDY #HI(cl_m_boatis) : JMP setmsg
 .cl_sa3
-    LDA mode : BEQ cl_sa9
-    LDA lastcar : CMP mslot : BNE cl_sa9
     LDA #MCSAILGO : STA mstep
     LDA #SFX_BEEP : JSR sfx
     LDX #LO(cl_m_sea) : LDY #HI(cl_m_sea) : JMP setmsg
@@ -596,6 +605,12 @@ NC_LOCK = 48 : NC_COP = 56 : NC_BANK = 64 : NC_LAUR = 80 : NC_COVE = 88 : NC_SEA
     LDA lastcar : CMP mslot : BEQ cl_sg2
 .cl_sg1
     LDA #MCSAIL : STA mstep                  \ (off it: back to it)
+    LDA mode : BNE cl_sg1z
+    LDY lastcar : CPY #NOBJ : BCS cl_sg1z    \ (33.18: where it's parked now)
+    LDA OTYPE,Y : CMP #OB_CAR : BNE cl_sg1z
+    LDA OCOL,Y : CMP #BOATCOL : BNE cl_sg1z
+    STY mslot
+.cl_sg1z
     RTS
 .cl_sg2
     LDA pty : CMP #3 : BCC theend

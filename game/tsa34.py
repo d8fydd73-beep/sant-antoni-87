@@ -1,0 +1,66 @@
+"""Sant Antoni (33.18): a mission's vehicle followed in and out.  Getting in
+empties its object slot and getting out parks it in a new one - the boat
+at Cala Salada took the first for "gone" (a new boat each time you got in:
+you could never sail off), Xavi's police car and the customs man's car lost
+track of the second."""
+exec(open('tsa.py').read().split("b, r = t87.start()")[0])
+exec('def ptext' + open('tsa4.py').read().split('def ptext')[1].split('b, r = t87.start()')[0])
+b, r = t87.start(); S = b.S; m = b.m
+hold(b, 20)
+NY = t87.NY
+MCL0 = S['MCL0']; MCPOL, MCPOLGO, MCSAIL, MCSAILGO = MCL0 + 6, MCL0 + 7, MCL0 + 18, MCL0 + 19
+def put(x, y, car=None):
+    if car is not None: m[S['mode']] = 1; m[S['pcol']] = car
+    m[S['pxh']] = x + S['XMARGIN']; m[S['pyh']] = y - NY + S['MARGIN']; m[S['pxl']] = m[S['pyl']] = 0x80; m[S['ps']] = 0
+def of(i): return (m[S['OXH'] + i] - S['XMARGIN'], m[S['OYH'] + i] - S['MARGIN'] + NY)
+def vehicles(col): return [i for i in range(1, 24) if m[S['OTYPE'] + i] == S['OB_CAR'] and m[S['OCOL'] + i] == col]
+def beside(i, dy=-1):       # on foot, just off its end
+    m[S['mode']] = 0
+    y = m[S['OYH'] + i] * 256 + m[S['OYL'] + i] + dy * 0xA0
+    m[S['pxh']] = m[S['OXH'] + i]; m[S['pxl']] = m[S['OXL'] + i]; m[S['pyh']] = y >> 8; m[S['pyl']] = y & 255
+m[S['mchain']] = 4; m[S['okstate']] = 2; m[S['job']] = 0xFF; m[S['jstate']] = 0; m[S['wanted']] = 0
+
+# ---- the boat at Cala Salada, at the very end ----
+m[S['story']] = 1; m[S['mstep']] = MCSAIL; m[S['cchain']] = 7; m[S['mslot']] = 0xFF; m[S['ccar']] = 0xFF; m[S['cpt']] = 1
+m[S['mode']] = 0; put(35, 9); hold(b, 20)
+bs = vehicles(S['BOATCOL'])
+print('    the boat:', bs, [of(i) for i in bs], 'mslot', m[S['mslot']])
+ok(len(bs) == 1 and m[S['mslot']] == bs[0], 'the boat is there off the beach')
+beside(bs[0], 1); hold(b, 2); t87.hold(b, 2, 'RET'); hold(b, 6)
+print('    aboard:', m[S['mode']], m[S['pcol']], 'mstep', m[S['mstep']] - MCL0, 'boats left', vehicles(S['BOATCOL']), repr(ptext(b, 1)))
+ok(m[S['mode']] == 1 and m[S['mstep']] == MCSAILGO, 'aboard: out to sea')
+ok(vehicles(S['BOATCOL']) == [], 'no second boat left under you (33.18)')
+for k in range(10): hold(b, 2)
+ok(vehicles(S['BOATCOL']) == [], '... nor later')
+# off it again on the beach, and back on
+m[S['pyh']] = 7 - NY + S['MARGIN']; m[S['pyl']] = 0x10; m[S['ps']] = 0; hold(b, 2)
+t87.hold(b, 2, 'RET'); hold(b, 6)
+bs = vehicles(S['BOATCOL'])
+print('    off it:', m[S['mode']], 'mstep', m[S['mstep']] - MCL0, 'boats', bs, 'mslot', m[S['mslot']])
+ok(m[S['mode']] == 0 and len(bs) == 1 and m[S['mslot']] == bs[0], 'off it: the same boat, followed to its new slot (no new one)')
+hold(b, 20)
+ok(len(vehicles(S['BOATCOL'])) == 1, '... and still just the one')
+beside(bs[0], 1); hold(b, 2); t87.hold(b, 2, 'RET'); hold(b, 6)
+ok(m[S['mode']] == 1 and m[S['mstep']] == MCSAILGO and vehicles(S['BOATCOL']) == [], 'back on: out to sea again')
+m[S['mode']] = 0; m[S['pcol']] = 0; m[S['story']] = 2; m[S['mstep']] = 0
+for i in range(1, 24): m[S['OTYPE'] + i] = 0
+hold(b, 10)
+
+# ---- Xavi's police car: in, out (a new slot), still the job ----
+m[S['story']] = 1; m[S['mstep']] = MCPOL; m[S['cchain']] = 3; m[S['mslot']] = 0xFF; m[S['ccar']] = 0xFF
+put(34, 124); m[S['mode']] = 0; hold(b, 10)
+cs = m[S['mslot']]
+ok(cs < 24 and m[S['OCOL'] + cs] == S['COPCOL'], 'the police car at the lock-up')
+m[S['OLOCK'] + cs] = 0
+beside(cs); hold(b, 2); t87.hold(b, 2, 'RET'); hold(b, 4)
+ok(m[S['mode']] == 1 and m[S['mstep']] == MCPOLGO, 'in it: to Paraiso')
+for k in range(8): t87.hold(b, 2, '/')
+t87.hold(b, 4); m[S['ps']] = 0; hold(b, 2)
+for k in range(4): m[S['OTYPE'] + cs] = 0     # (its old slot taken by something else, as it can be)
+t87.hold(b, 2, 'RET'); hold(b, 6)
+cops = vehicles(S['COPCOL'])
+print('    out of it:', m[S['mode']], 'mstep', m[S['mstep']] - MCL0, 'ccar', m[S['ccar']], 'police cars', cops, repr(ptext(b, 1)))
+ok(m[S['mode']] == 0 and m[S['mstep']] == MCPOLGO and len(cops) == 1 and m[S['ccar']] == cops[0], 'out of it: still the job, the car followed to its new slot (33.18)')
+beside(cops[0]); hold(b, 2); t87.hold(b, 2, 'RET'); hold(b, 4)
+ok(m[S['mode']] == 1 and m[S['mstep']] == MCPOLGO and m[S['lastcar']] == m[S['ccar']], 'back in: still the job')
+print('FAILS:', fails)

@@ -272,9 +272,9 @@ NM_CRUSH = 128 : NM_MARINA = 136 : NM_SHIP = 144
     LDA #CRUSHX : STA jx : LDA #CRUSHY : STA jy
     LDA mode : BNE hb_cu9
     \ out of it: still his car (parked again), or crushed?
-    LDY lastcar : CPY mslot : BNE hb_cg1
+    LDY lastcar : LDA OCOL,Y : CMP #COPCOL : BNE hb_cg1   \ (33.18: parked in a new slot)
     LDA OTYPE,Y : CMP #OB_CAR : BNE hb_cg1
-    LDA #MHCUST : STA mstep
+    STY mslot : LDA #MHCUST : STA mstep
     RTS
 .hb_cg1
     LDA #CRUSHX : LDY #CRUSHY : JSR near2 : BCS hb_cg2
