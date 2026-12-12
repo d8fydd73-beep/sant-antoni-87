@@ -325,8 +325,8 @@ llt = &10FD                                 \ frames to the next star gone
     LDA #0 : STA llt
     LDX #LO(m_finca) : LDY #HI(m_finca) : JMP setmsg
 .llany
-    \ (test 28: once you've met Pepe, his finca's a place to lie low any time)
-    LDA gmet : BPL llr
+    \ (33.11: his finca's a place to lie low any time - it was only once
+    \ you'd been there on a jail break)
     LDA wanted : BEQ llr
 .ll1
     JSR llin : BCC P%+5 : JMP llout

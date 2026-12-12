@@ -24,7 +24,8 @@ GUARD &C000
     JMP neusqw                  \ &8027 (no job going: Neus at the pier end)
     JMP missfail                \ &802A (busted: a job's off)
     JMP marhurt                 \ &802D (Mariano run over)
-ASSERT P% = &8030
+    JMP dgover                  \ &8030 (33.11: GAME OVER - its screen, in bank E)
+ASSERT P% = &8033
 .gettile   JSR dtoak : EQUW A_gettile
 .sfx       JSR dtobk : EQUW B_sfx
 .blosecred JSR dtobk : EQUW B_losecred
@@ -82,6 +83,8 @@ INCLUDE "dgfx87.6502"
 .eclub     JSR dtoe : EQUW &8018      \ (bank E: a club money mission's step)
 .exaviq    JSR dtoe : EQUW &801B      \ (bank E: Xavi at Es Paraiso?)
 .ecldone   JSR dtoe : EQUW &8021      \ (bank E: a club money mission done - the skip key)
+.dgover    JSR dtoe : EQUW &8027      \ (33.11, bank E: GAME OVER)
+.eflybike  JSR dtoe : EQUW &8024      \ (33.11, bank E: the flyers - a bike to get on)
 \ a message here with a number after it (tmp, tmp2)
 .costmsg
     JSR dcopy

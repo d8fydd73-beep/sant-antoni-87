@@ -93,15 +93,9 @@ MAXWANTED = 5
     LDA lasthit : CMP #24 : BCC po1t
     TXA : PHA : JSR baddrive : PLA : TAX
 .po1t
-    \ ... and its driver comes after you
-    LDA angry : BPL po2                       \ (one at a time)
-    LDA lasthit : CMP #RAGEHIT : BCC po2
-    STX angry
-    LDA #150 : STA angryt                     \ (about 24 seconds)
-    LDA #&FF : STA OLINK,X
-    LDA #0 : STA ORV,X : STA OSTUCK,X : STA OKEYS,X : STA OFRM,X
-    LDA #SFX_NO : JSR sfx
-    LDX #LO(m_rage) : LDY #HI(m_rage) : JSR setmsg
+    \ ... and its driver comes after you - or on foot, knocked down
+    \ (33.11: bank C decides; bank B's full)
+    JSR crage
     JMP po2
 .po1c
     CMP #OB_COP : BNE po2
@@ -222,6 +216,9 @@ MAXWANTED = 5
 
 \ one more star (A free)
 .morewanted
+    LDA job : CMP #AMBJOB : BNE mw0          \ (33.11: on an ambulance call, no stars)
+    LDA jstate : BNE mw9
+.mw0
     LDA wanted : CMP #MAXWANTED : BCS mw9
     INC wanted
 .mw9

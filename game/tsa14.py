@@ -59,9 +59,10 @@ print('    a car down the wall: as far as row', ycar, repr(ptext(b, 1)))
 ok(ycar <= 99, 'a car stops where the road ends')
 m[S['mode']] = 0; hold(b, 70)
 # (the bike: down the footpath beside the road to the platform)
-m[S['mode']] = 1; m[S['pcol']] = S['BIKECOL']; put(13, 95); m[S['ph']] = 4; m[S['mh']] = 4
-for k in range(60):
-    hold(b, 1, ':')
+m[S['mode']] = 1; m[S['pcol']] = S['BIKECOL']; put(13, 95, xl=0x20); m[S['ph']] = 4; m[S['mh']] = 4
+for k in range(90):
+    if m[S['ps']] < 80: hold(b, 1, ':')        # (33.11: not flat out - a bike crash at that speed is WASTED)
+    else: hold(b, 1)
     if m[S['pyh']] - S['MARGIN'] >= 101: break
 ybike = m[S['pyh']] - S['MARGIN']
 print('    a motorbike down the footpath: row', ybike)

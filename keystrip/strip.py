@@ -9,7 +9,7 @@ PITCH = 19.05          # a BBC key, 0.75 inch
 LOGO = 38.0            # the name panel, left of f0
 H = 17.0               # the strip's height
 KEYS = [
-    ('f0', ['STATUS', 'again: STORY', 'BENT COP: PAY']),
+    ('f0', ['STATUS', 'again: STORY, JOB', 'BENT COP: PAY']),
     ('f1', ['POCKET 1', 'show / use', 'empty: pick up']),
     ('f2', ['POCKET 2', 'show / use', 'empty: pick up']),
     ('f3', ['POCKET 3', 'show / use', 'empty: pick up']),

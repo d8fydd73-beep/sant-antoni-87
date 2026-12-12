@@ -697,7 +697,8 @@ errx   = &1086 : erry = &1087           \ (scratch: the giver's square)
 \ about at his bar, he gives the next one instead of an errand):
 \  1 ON THE DOOR: three troublemakers outside a West End bar - all down
 \    within the minute, before the Policia arrive
-\  2 FLYERS: five drops round the West End on a motorbike, against the clock
+\  2 FLYERS: seven drops on a motorbike, against the clock - round the West End,
+\    Cafe del Mar, out to the bar at Cala Gracio, Glory's, Es Paraiso, S'Arenal
 \  3 THE RIVAL BAR: the crowbar in hand at the bar the club money bought -
 \    smash the till, bring the takings back (the police on you)
 \  4 HIS MERC: lifted, parked out by the factory, locked - bring it back
@@ -708,11 +709,12 @@ RIVALX = 37 : RIVALY = 72+NORTHY               \ the bar the club money just bou
 FACTORY = 13                            \ (the places' order: gendata87)
 .chtrust EQUB 60, 70, 80, 90              \ (test 32: was 60 65 75 85 - a job for another gang costs 5)
 .chstep  EQUB MDOOR, MFLY, MBAR, MMERC
-.chtime  EQUB 60, 90, 0, 0
+.chtime  EQUB 60, 150, 0, 0                  \ (33.11: the flyers 150 s for the longer round, was 90)
 .chpayl  EQUB LO(400), LO(500), LO(600), LO(1000)
 .chpayh  EQUB HI(400), HI(500), HI(600), HI(1000)
-.flyx    EQUB 30, 41, 41, 30, 37
-.flyy    EQUB 65+NORTHY, 65+NORTHY, 76+NORTHY, 76+NORTHY, 72+NORTHY
+.flyx    EQUB 30, 16, 24, 90, 97, 86, 41      \ (33.11: the West End, Cafe del Mar, the bar at Cala Gracio, Glory's,
+.flyy    EQUB 65+NORTHY, 60+NORTHY, 67, 74+NORTHY, 81+NORTHY, 87+NORTHY, 76+NORTHY   \ Es Paraiso, S'Arenal, the West End)
+NFLY = 7
 .chmsgl  EQUB LO(mc_m_door), LO(mc_m_fly), LO(mc_m_bar), LO(mc_m_merc)
 .chmsgh  EQUB HI(mc_m_door), HI(mc_m_fly), HI(mc_m_bar), HI(mc_m_merc)
 
@@ -855,12 +857,11 @@ FACTORY = 13                            \ (the places' order: gendata87)
     LDA mode : BEQ mc_cfm                    \ (33.10: on foot, the hint too)
     LDA pcol : CMP #BIKECOL : BEQ mc_cf1
 .mc_cfm
-    LDA msgt : BNE mc_cf9
-    LDX #LO(mc_m_bike) : LDY #HI(mc_m_bike) : JMP setmsg
+    JMP eflybike                             \ (33.11, bank E: the bike outside Mariano's, the arrow to it)
 .mc_cf1
     LDA jx : LDY jy : JSR nearxy : BCS mc_cf9
     LDA #SFX_BEEP : JSR sfx
-    INC mcnt : LDA mcnt : CMP #5 : BCC mc_cf9
+    INC mcnt : LDA mcnt : CMP #NFLY : BCC mc_cf9
     JMP chback
 .mc_cf9
     RTS
@@ -991,7 +992,7 @@ FACTORY = 13                            \ (the places' order: gendata87)
     RTS
 
 .mc_m_door    EQUS "TROUBLE ON THE DOOR!", 0
-.mc_m_fly     EQUS "FLYERS: 5, ON A BIKE", 0
+.mc_m_fly     EQUS "FLYERS: 7, ON A BIKE", 0
 .mc_m_bar     EQUS "SMASH THE RIVAL TILL", 0
 .mc_m_merc    EQUS "THEY LIFTED MY MERC!", 0
 .mc_m_mercis  EQUS "MERC'S HERE: GET IN!", 0
@@ -999,7 +1000,6 @@ FACTORY = 13                            \ (the places' order: gendata87)
 .mc_m_chdone  EQUS "MARIANO PAYS `", 0
 .mc_m_chall   EQUS "XAVI AT PARAISO `", 0
 .mc_m_chback  EQUS "DONE: BACK TO HIM   ", 0
-.mc_m_bike    EQUS "GET A MOTORBIKE!    ", 0
 .mc_m_needbar EQUS "NEED CROWBAR IN HAND", 0
 .mc_m_nobar   EQUS "NO CROWBAR: MARIANO ", 0
 .mc_m_newbar  EQUS "MARIANO: NEW CROWBAR", 0

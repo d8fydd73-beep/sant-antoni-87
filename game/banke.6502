@@ -19,7 +19,9 @@ GUARD &C000
     JMP xaviq                   \ &801B (no job going: Xavi at Es Paraiso?  carry clear: he's given one)
     JMP status                  \ &801E (f0: the status screen)
     JMP cldone                  \ &8021 (test 32: SHIFT-f9 skips a club money mission)
-ASSERT P% = &8024
+    JMP flybike                 \ &8024 (33.11: Mariano's flyers, not on a bike yet)
+    JMP gameover                \ &8027 (33.11: no lives left - GAME OVER, its screen)
+ASSERT P% = &802A
 \ ---- calls into the other banks ----
 .etoak
     STA cfa : STX cfx : STY cfy
@@ -85,6 +87,7 @@ ASSERT P% = &8024
     LDX #LO(cmsgbuf) : LDY #HI(cmsgbuf)
     RTS
 INCLUDE "status87.6502"
+INCLUDE "jobs87.6502"            \ (33.11: the places and jobs, for the f0 page THE JOB NOW)
 INCLUDE "club87.6502"
 .eend
 PRINT "bank E used", eend - estart, "bytes"

@@ -63,3 +63,44 @@ PARKNEAR = 15
     LDA #0 : STA OHOME,X : STA OABT,X
 .pk9
     RTS
+
+\ ---------------------------------------------------------------------------
+\ (33.11) a bump with a car in the traffic (bank B, object X).  In a car:
+\ hit it hard and its driver comes after you (road rage).  On foot: no road
+\ rage - but walk into one that's moving and you're knocked down, a heart.
+\ ---------------------------------------------------------------------------
+.crage
+    LDA mode : BNE crg1
+    LDA OSPD,X : JSR absa : CMP #24 : BCC crg9
+    LDA ramt : BNE crg9
+    LDA #50 : STA ramt
+    LDA #NFX_THUD : JSR bnfx
+    LDX #LO(B_m_knock) : LDY #HI(B_m_knock) : JSR bsetmsg   \ (the text's in bank B: C's full)
+    JMP churt
+.crg1
+    LDA angry : BPL crg9                     \ (one at a time)
+    LDA lasthit : CMP #RAGEHIT : BCC crg9
+    STX angry
+    LDA #150 : STA angryt                    \ (about 24 seconds)
+    LDA #&FF : STA OLINK,X
+    LDA #0 : STA ORV,X : STA OSTUCK,X : STA OKEYS,X : STA OFRM,X
+    LDA #SFX_NO : JSR sfx
+    LDX #LO(B_m_rage) : LDY #HI(B_m_rage) : JMP bsetmsg
+.crg9
+    RTS
+
+\ (33.11) every game frame: in a garage or a lock-up, road rage calms down
+\ (as the police lose you); and each promotion is a life more (up to 9)
+prank = &0DD8                                \ the rank as it was
+.clives
+    LDA garlock : BEQ cl1
+    LDA angry : BMI cl1
+    LDA #0 : STA angryt                      \ (bank B's angryai: he pulls over)
+.cl1
+    LDA rank : CMP prank : BEQ cl9
+    STA prank : BCC cl9                      \ (down a rank, or a new game: just noted)
+    LDA lives : CMP #9 : BCS cl9
+    INC lives
+    LDA #HF_HEARTS : ORA hudf : STA hudf
+.cl9
+    RTS

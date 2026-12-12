@@ -11,6 +11,8 @@ raw(6, 'F0'); raw(20)
 t87.tv_picture(b, 'out/sa31-status.png')
 raw(6, 'F0'); raw(20)
 t87.tv_picture(b, 'out/sa33-story.png')
+raw(6, 'F0'); raw(20)
+t87.tv_picture(b, 'out/sa3311-jobnow.png')        # (33.11: the third page, the job now)
 raw(6, 'F0'); hold(b, 20)
 ok(v(b, 'msgt') < 60, 'f0 again: back to the game')
 # a car put down crosswise, out of sight, on a field: it goes

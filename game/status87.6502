@@ -108,6 +108,12 @@ trow = &0FF3 : tcol = &0FF4 : tclr = &0FF5 : tptr = dl : tk = &0FF9   \ (tptr: z
     JSR dframe : JSR f0q : BNE ga_sw4
 .ga_sw5
     JSR dframe : JSR f0q : BEQ ga_sw5
+    \ (33.11) f0 again: the job now, then f0 to go on
+    JSR jobp
+.ga_sw6
+    JSR dframe : JSR f0q : BNE ga_sw6
+.ga_sw7
+    JSR dframe : JSR f0q : BEQ ga_sw7
     LDA #&40 : ORA invk : STA invk           \ (still down as far as the f keys go)
     LDA #1 : STA msgt : LDA #&FF : STA hudf
     JMP resetview
@@ -115,6 +121,102 @@ trow = &0FF3 : tcol = &0FF4 : tclr = &0FF5 : tptr = dl : tk = &0FF9   \ (tptr: z
     LDA #129 : LDX #256-33 : LDY #&FF : JSR &FFF4
     CPX #&FF : RTS
 .ga_m_stat EQUS "STATUS: F0 TO GO ON ", 0
+
+\ ---------------------------------------------------------------------------
+\ (33.11) the third page: the job you're on - who for, what it is, what to
+\ do (from mkjobpage.py's jobtext87) - or a phone job's from and to, or who
+\ to see for one
+\ ---------------------------------------------------------------------------
+.jobp
+    LDA #&30 : STA scr+1 : LDA #0 : STA scr : TAY
+.jp_c0
+    STA (scr),Y : INY : BNE jp_c0
+    INC scr+1 : LDX scr+1 : CPX #&80 : BNE jp_c0
+    LDA #1 : LDX #2 : LDY #3 : JSR tstr : EQUS "THE JOB NOW", 0
+    LDA jstate : BEQ jp_m
+    JMP jphone
+.jp_m
+    LDA story : BNE jp_m1
+    LDA #LO(jp_open) : STA tptr : LDA #HI(jp_open) : STA tptr+1
+    BNE jpshow
+.jp_m1
+    CMP #1 : BEQ P%+5 : JMP jpfree
+    LDX mstep : CPX #NJPSTEP : BCC P%+5 : JMP jpfree
+    LDA jptl,X : STA tptr : LDA jpth,X : STA tptr+1
+.jpshow
+    \ who it's for, the job's name, then its lines (every other row)
+    LDY #0 : LDA (tptr),Y : ASL A : TAX
+    INC tptr : BNE P%+4 : INC tptr+1
+    LDA tptr : PHA : LDA tptr+1 : PHA
+    LDA jpwho,X : STA tptr : LDA jpwho+1,X : STA tptr+1
+    LDA #4 : LDX #1 : LDY #6 : JSR tstrp : JSR tptrs
+    PLA : STA tptr+1 : PLA : STA tptr
+    LDA #6 : LDX #1 : LDY #2 : JSR tstrp : JSR tptrs
+    LDA #9 : STA tk
+.jp_l1
+    INC tptr : BNE P%+4 : INC tptr+1
+    LDY #0 : LDA (tptr),Y : BEQ jp_l9
+    LDA tk : LDX #1 : LDY #7 : JSR tstrp : JSR tptrs
+    INC tk : INC tk : BNE jp_l1
+.jp_l9
+    LDA #20 : LDX #1 : LDY #5 : JSR tstr : EQUS "THE ARROW SHOWS THE", 0
+    LDA #21 : LDX #1 : LDY #5 : JSR tstr : EQUS "WAY. F7: SATNAV", 0
+    RTS
+\ no job: who to see for one
+.jpfree
+    LDA #4 : LDX #1 : LDY #6 : JSR tstr : EQUS "NO JOB ON", 0
+    LDA #7 : LDX #1 : LDY #7 : JSR tstr : EQUS "FOR WORK, WALK UP", 0
+    LDA #8 : LDX #1 : LDY #7 : JSR tstr : EQUS "TO SOMEONE YOU KNOW", 0
+    LDA #10 : STA tk
+    LDA gmet : AND #1 : BEQ jp_f1
+    LDA tk : LDX #2 : LDY #2 : JSR tstr : EQUS "MARIANO: WEST END", 0
+    INC tk : INC tk
+.jp_f1
+    LDA gmet : AND #2 : BEQ jp_f2
+    LDA tk : LDX #2 : LDY #2 : JSR tstr : EQUS "NEUS: END OF PIER", 0
+    INC tk : INC tk
+.jp_f2
+    LDA gmet : AND #4 : BEQ jp_f3
+    LDA tk : LDX #2 : LDY #2 : JSR tstr : EQUS "XAVI: ES PARAISO", 0
+    INC tk : INC tk
+.jp_f3
+    LDA tk : LDX #1 : LDY #7 : JSR tstr : EQUS "OR RING A PHONE BOX", 0
+    JMP jp_l9
+\ a phone job: what kind, from and to, what to do
+.jphone
+    LDA #4 : LDX #1 : LDY #6 : JSR tstr : EQUS "A PHONE JOB", 0
+    LDX job : LDA jobtype,X : CMP #8 : BCC P%+4 : LDA #0
+    STA tmp3
+    ASL A : TAX
+    LDA jpjob,X : STA tptr : LDA jpjob+1,X : STA tptr+1
+    LDA #6 : LDX #1 : LDY #2 : JSR tstrp : JSR tptrs
+    LDA #13 : STA tk
+.jp_p1
+    INC tptr : BNE P%+4 : INC tptr+1
+    LDY #0 : LDA (tptr),Y : BEQ jp_p2
+    LDA tk : LDX #1 : LDY #7 : JSR tstrp : JSR tptrs
+    INC tk : INC tk : BNE jp_p1
+.jp_p2
+    LDA tmp3 : CMP #6 : BCS jp_p9            \ (a fare or the ambulance: wherever they're going)
+    LDA #9 : LDX #1 : LDY #7 : JSR tstr : EQUS "FROM ", 0
+    LDX job : LDA jobpick,X : JSR jpplace
+    LDA #11 : LDX #1 : LDY #7 : JSR tstr : EQUS "TO   ", 0
+    LDX job : LDA jobdrop,X : JSR jpplace
+.jp_p9
+    LDA #20 : LDX #1 : LDY #5 : JSR tstr : EQUS "THE ARROW SHOWS THE", 0
+    LDA #21 : LDX #1 : LDY #5 : JSR tstr : EQUS "WAY", 0
+    RTS
+\ place A's name (8 letters), where the text's got to
+.jpplace
+    ASL A : ASL A : ASL A : CLC : ADC #LO(placename) : STA tptr
+    LDA #HI(placename) : ADC #0 : STA tptr+1
+    LDA #8 : STA tmp4
+.jp_pp1
+    LDY #0 : LDA (tptr),Y : JSR tchar : INC tcol
+    INC tptr : BNE P%+4 : INC tptr+1
+    DEC tmp4 : BNE jp_pp1
+    RTS
+INCLUDE "jobtext87.6502"
 
 \ ---------------------------------------------------------------------------
 \ (test 33) the second page: how far you are with each story

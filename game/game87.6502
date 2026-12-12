@@ -677,10 +677,14 @@
 .wasted
     LDA #SFX_WASTED : JSR sfx
     DEC lives : BNE ws1
-    \ game over: start again from nothing
+    \ game over (33.11): its own screen (bank E, by way of C and D), then
+    \ start again from nothing, off the ferry as at the start
+    JSR cgover
     JSR newgame
-    LDX #LO(m_over) : LDY #HI(m_over) : JSR setmsg
-    JMP ws2
+    LDA #&80 : STA pxl : STA pyl
+    LDA #STARTX+XMARGIN : STA pxh : LDA #STARTY+MARGIN : STA pyh
+    LDA #4 : STA ph
+    JMP respawn2
 .ws1
     LDA #MAXHEALTH : STA health
     LDA money : SEC : SBC #100 : STA money     \ the hospital bill
@@ -747,6 +751,8 @@
     LDX #LO(m_title) : LDY #HI(m_title) : JMP setmsg
 .m_title EQUS "SANT ANTONI 87 MAP  ", 0
 .m_jobs EQUW m_car, m_pack, m_taxi, m_hot, m_heist
+.m_rage   EQUS "ROAD RAGE!          ", 0          \ (33.12: shown from bank C)
+.m_knock  EQUS "KNOCKED DOWN!       ", 0
 .m_seen    EQUS "THEY CAN SEE YOU!   ", 0
 .m_lowlie  EQUS "LYING LOW: LOST 'EM ", 0
 .m_notjob  EQUS "NOT THE JOB CAR!    ", 0
@@ -769,7 +775,6 @@
 .m_punched EQUS "PUNCHED!            ", 0
 .m_pulled EQUS "DRAGGED OUT! FIGHT! ", 0
 .m_tookback EQUS "HE TOOK HIS CAR BACK", 0
-.m_rage    EQUS "ROAD RAGE!          ", 0
 .m_lost    EQUS "JOB CAR LOST! CRED-5", 0
 .m_jobcar  EQUS "JOB CAR ", 0
 .m_pack    EQUS "NARCOTICS: PICK UP  ", 0
@@ -788,7 +793,6 @@
 .m_broke   EQUS "SPRAY COSTS `", 0
 .m_wreck   EQUS "CAR WRECKED! CRED-10", 0
 .m_wasted  EQUS "WASTED!    -`100    ", 0
-.m_over    EQUS "GAME OVER           ", 0
 .m_phone   EQUS "PHONE   ", 0
 .m_nobody  EQUS "NOBODY IS CALLING   ", 0
 .m_fare8   EQUS "FARE    "

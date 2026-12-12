@@ -17,9 +17,9 @@ def standing(p): return [i for i in range(1, 24) if m[S['OTYPE'] + i] == S['OB_W
 def money(): return m[S['money']] + 256 * m[S['money'] + 1]
 BX, BY = S['BARX'], S['BARY']; MX, MY = S['MEETX'], S['MEETY']
 m[S['mode']] = 0
-# not about: he goes (out of sight), and isn't there when you come
+# (33.11) he no longer comes and goes: always at his bar
 m[S['marin']] = 0; put(BX, BY - 20); hold(b, 30); put(BX, BY - 6); hold(b, 20)
-ok(not standing((BX, BY)), 'Mariano not about: nobody outside his bar')
+ok(len(standing((BX, BY))) == 1, 'Mariano always there, whatever the old coin says')
 m[S['marin']] = 1; put(BX, BY - 20); hold(b, 30); put(BX, BY - 6); hold(b, 20)
 ok(len(standing((BX, BY))) == 1, 'Mariano about: there he is')
 # walk up: a job

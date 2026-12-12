@@ -709,3 +709,69 @@ NC_LOCK = 48 : NC_COP = 56 : NC_BANK = 64 : NC_LAUR = 80 : NC_COVE = 88 : NC_SEA
 .cl_m_hurt   EQUS "THE GUEST'S HURT!   ", 0
 .cl_m_gout   EQUS "YOU LEFT THE GUEST! ", 0
 .cl_m_paid   EQUS "XAVI PAYS `", 0
+
+\ ---------------------------------------------------------------------------
+\ (33.11) Mariano's flyers, while you're not on a motorbike (bank D's chfly):
+\ the arrow points to the nearest motorbike about.  None about, one's put
+\ outside his bar once you're near it, and the arrow points there.
+\ ---------------------------------------------------------------------------
+FLYBX = 39 : FLYBY = 147                    \ the street outside Mariano's
+.flybike
+    LDA #&FF : STA tmp : STA tmp2           \ (the nearest so far, its slot)
+    LDX #NOBJ-1
+.fbl
+    LDA OTYPE,X : CMP #OB_CAR : BNE fbn
+    LDA OCOL,X : CMP #BIKECOL : BNE fbn
+    LDA OXH,X : SEC : SBC pxh : JSR absa : STA tmp4
+    LDA OYH,X : SEC : SBC pyh : JSR absa : CLC : ADC tmp4 : BCS fbn
+    CMP tmp : BCS fbn
+    STA tmp : STX tmp2
+.fbn
+    DEX : BNE fbl
+    LDX tmp2 : BPL fb2
+    LDA #&FF : STA mslot : LDA #0 : STA tmp3
+    LDA #BIKECOL : LDX #FLYBX : LDY #FLYBY : JSR hbcar
+    LDA #FLYBX : STA jx : LDA #FLYBY : STA jy
+    BNE fbm
+.fb2
+    LDA OXH,X : SEC : SBC #XMARGIN : STA jx
+    LDA OYH,X : SEC : SBC #MARGIN : STA jy
+.fbm
+    LDA msgt : BNE fb9
+    LDX #LO(fb_m_bike) : LDY #HI(fb_m_bike) : JMP setmsg
+.fb9
+    RTS
+.fb_m_bike EQUS "GET ON THE MOTORBIKE", 0
+
+\ ---------------------------------------------------------------------------
+\ (33.11) GAME OVER: the last life gone.  Its own screen (as THE END), so
+\ there's no mistaking it; f0 to start again from nothing, off the ferry
+\ (bank B's wasted does the rest)
+\ ---------------------------------------------------------------------------
+.gameover
+    LDA #0 : STA wanted
+    JSR bhush
+    LDX #LO(ga_m_stat) : LDY #HI(ga_m_stat) : JSR setmsg
+    JSR bhud : JSR bhudflush : JSR bhudflush : JSR bhudflush
+    LDA #&30 : STA scr+1 : LDA #0 : STA scr : TAY
+.go0
+    STA (scr),Y : INY : BNE go0
+    INC scr+1 : LDX scr+1 : CPX #&80 : BNE go0
+    LDA #2 : LDX #5 : LDY #1 : JSR tstr : EQUS "GAME OVER", 0
+    LDA #6 : LDX #1 : LDY #7 : JSR tstr : EQUS "WASTED, AND NO", 0
+    LDA #8 : LDX #1 : LDY #7 : JSR tstr : EQUS "LIVES LEFT", 0
+    LDA #11 : LDX #1 : LDY #2 : JSR tstr : EQUS "YOU HAD `", 0
+    JSR tmoney
+    LDA #14 : LDX #1 : LDY #6 : JSR tstr : EQUS "THE STORY STARTS", 0
+    LDA #16 : LDX #1 : LDY #6 : JSR tstr : EQUS "AGAIN, OFF THE", 0
+    LDA #18 : LDX #1 : LDY #6 : JSR tstr : EQUS "FERRY", 0
+    LDA #22 : LDX #1 : LDY #3 : JSR tstr : EQUS "F0 TO PLAY AGAIN", 0
+    \ f0 (up, down, up) to go on
+.go1
+    JSR dframe : JSR f0q : BEQ go1
+.go2
+    JSR dframe : JSR f0q : BNE go2
+.go3
+    JSR dframe : JSR f0q : BEQ go3
+    LDA #&40 : ORA invk : STA invk
+    RTS

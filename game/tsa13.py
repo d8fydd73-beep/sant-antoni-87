@@ -40,7 +40,7 @@ def raw(n, *k):
 put(MX - 1, MY - 12); hold(b, 10)
 raw(6, 'F0'); raw(20)
 t87.tv_picture(b, 'out/sa12-against.png')
-raw(6, 'F0'); raw(20); raw(6, 'F0'); hold(b, 30)               # (test 33: the story page, then back)
+raw(6, 'F0'); raw(20); raw(6, 'F0'); raw(20); raw(6, 'F0'); hold(b, 30)   # (test 33: the story page; 33.11: the job now; then back)
 ok(v(b, 'msgt') < 60, 'f0 again: back to the game')
 # calm down
 m[SC['ghost']] = 1; hold(b, 8)

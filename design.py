@@ -385,7 +385,7 @@ if __name__ == '__main__':
     PLACES = {k: sh(p) for k, p in PLACES.items()}
     PHONES, GARAGES, ATMS, LOCKUPS, CRUSHERS = ([sh(p) for p in l] for l in (PHONES, GARAGES, ATMS, LOCKUPS, CRUSHERS))
     LABELS = [(x, y + NORTH, s) for (x, y, s) in LABELS if s not in ('Cala Gracio', 'Old bus', 'To Cala Salada')]
-    LABELS += [(35, 6, 'Cala Salada'), (20, 65, 'Cala Gracio'), (9, 26, 'Punta Galera'), (64, 38, "Pepe's finca")]
+    LABELS += [(35, 6, 'Cala Salada'), (20, 65, 'Cala Gracio'), (42, 9, 'Bar'), (26, 65, 'Bar'), (9, 26, 'Punta Galera'), (64, 38, "Pepe's finca")]
     ZONES = [sh(p) for p in ZONES]
     START, BAR, POLICEPT = sh(START), sh(BAR), sh(POLICEPT)
     CARSTOP = (CARSTOP[0], CARSTOP[1] + NORTH, CARSTOP[2], CARSTOP[3] + NORTH)
@@ -405,6 +405,13 @@ if __name__ == '__main__':
     park = [e for e in park if not (e[2] == 'WRECKCOL' and (e[0], e[1]) in carsdel)]
     park += [(x, y, 'WRECKCOL', 0) for (x, y) in carsadd]
     G, H = G2, len(G2)
+    # (33.11) beach bars at the two calas, as there are: a little building with
+    # its bar front and a terrace (the terrace keeps it from being a finca)
+    for x in (23, 24, 25): G[65][x] = BLDG             # Cala Gracio: above the sand, facing the track
+    G[66][23] = TOWN; G[66][24] = SHOP; G[66][25] = TOWN
+    for y in (8, 9):                                   # Cala Salada: beside the track down to the beach
+        G[y][40] = BLDG; G[y][41] = TOWN
+    G[8][39] = TOWN; G[9][39] = SHOP
     # the fincas (Dafydd, 8 Dec): out in the country a building's modules
     # have red terracotta roofs - any building square with farmland or trees
     # beside it and no town pavement, path or quay

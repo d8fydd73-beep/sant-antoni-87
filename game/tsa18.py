@@ -46,14 +46,27 @@ hold(b, 80)
 # 2: the flyers on a bike
 to_mariano()
 ok(m[S['mstep']] == S['MFLY'], 'the flyers again')
-m[S['mode']] = 0; m[S['msgt']] = 0; hold(b, 4)
-ok('GET A MOTOR' in ptext(b, 1), 'on foot: told to get a motorbike (33.10), %r' % ptext(b, 1))
 m[S['mode']] = 1; m[S['pcol']] = 0; put(30, 64); hold(b, 8)
 ok(m[S['mcnt']] == 0, 'not in a car: on a motorbike')
-m[S['pcol']] = S['BIKECOL']
-for (x, y) in ((30, 65), (41, 65), (41, 76), (30, 76), (37, 72)):
-    put(x, y); hold(b, 6)
-ok(m[S['mstep']] == S['MBARBACK'], 'five drops on the bike: back to him')
+# (33.11) on foot: a bike outside Mariano's, the arrow to it
+m[S['mode']] = 0; put(BX, BY + 1); m[S['msgt']] = 0; hold(b, 8)
+ok('GET ON THE MOTOR' in ptext(b, 1), 'on foot: get on the motorbike, %r' % ptext(b, 1))
+def bikes(): return [i for i in range(1, 24) if m[S['OTYPE'] + i] == 1 and m[S['OCOL'] + i] == S['BIKECOL']]
+def at(i): return (m[S['OXH'] + i] - S['XMARGIN'], m[S['OYH'] + i] - S['MARGIN'] + t87.NY)
+near = min(bikes(), key=lambda i: abs(at(i)[0] - BX) + abs(at(i)[1] - BY - t87.NY))
+ok((m[S['jx']], m[S['jy']]) == at(near), 'the arrow to the nearest motorbike %s' % (at(near),))
+for i in bikes(): m[S['OTYPE'] + i] = 0                  # (none about...)
+hold(b, 8)
+bk = bikes()
+ok(len(bk) == 1 and at(bk[0]) == (39, 147) and (m[S['jx']], m[S['jy']]) == (39, 147), '... then one outside his bar, the arrow to it: %s' % [at(i) for i in bk])
+k = bk[0]
+m[S['pxh']] = m[S['OXH'] + k]; m[S['pxl']] = (m[S['OXL'] + k] - 0x60) & 255; m[S['pyh']] = m[S['OYH'] + k]; m[S['pyl']] = m[S['OYL'] + k]
+hold(b, 6); t87.hold(b, 2, 'RET'); hold(b, 6)
+ok(m[S['mode']] == 1 and m[S['pcol']] == S['BIKECOL'], 'on it')
+ok((m[S['jx']], m[S['jy']]) == (30, 142), 'the arrow to the first drop')
+for (x, y) in ((30, 142), (16, 137), (24, 67), (90, 151), (97, 158), (86, 164), (41, 153)):
+    m[S['wanted']] = 0; put(x, y - t87.NY); hold(b, 6)
+ok(m[S['mstep']] == S['MBARBACK'], 'seven drops on the bike: back to him')
 m[S['mode']] = 0; mo = money(); to_mariano()
 ok(money() - mo == 500 and m[S['mchain']] == 2, 'paid 500')
 hold(b, 80)

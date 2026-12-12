@@ -17,6 +17,7 @@ from asm import Assembler
 
 open('gfx87.6502', 'w').write(gen87.build())
 open('jobs87.6502', 'w').write(gendata87.build())
+exec(open('mkjobpage.py').read(), {'__name__': 'mkjobpage'})   # (33.11: the f0 page THE JOB NOW)
 # Sant Antoni: the old city's phone boxes, garages and cash machines are off the traced maps (the designed one has its own)
 if 'phones' not in __import__('mkmap').D:
     import re as _re0
@@ -51,7 +52,7 @@ romb = bytearray(b.mem[0x8000:0xC000])
 usedb = b.syms['bend'] - 0x8000
 
 # ---- bank C, with bank B's addresses ----
-BEXPORT = ['nfx', 'morewanted', 'endjob', 'jb8', 'losecred', 'addcred', 'settarget', 'settxy', 'sfx', 'spawncar', 'setmsg', 'costmsg', 'hud', 'hudflush', 'hush', 'pch', 'lkhide']
+BEXPORT = ['nfx', 'morewanted', 'endjob', 'jb8', 'losecred', 'addcred', 'settarget', 'settxy', 'sfx', 'spawncar', 'setmsg', 'costmsg', 'hud', 'hudflush', 'hush', 'pch', 'lkhide', 'hurt', 'm_rage', 'm_knock']
 import re as _re
 _have = set()
 for _f in ('defs87.6502', 'gfxconst87.6502', 'asyms87.6502'):
@@ -72,6 +73,7 @@ romc = bytearray(c.mem[0x8000:0xC000])
 for st, en, store in ((S['hstart'], S['hend'], c.syms['chand']), (S['fstart'], S['fend'], c.syms['cfar'])):
     romc[store - 0x8000:store - 0x8000 + (en - st)] = a.mem[st:en]
 usedc = c.syms['cend'] - 0x8000
+assert usedc <= 0x4000, 'bank C is %d bytes over: the RAM code at its end would be cut off' % (usedc - 0x4000)   # (33.12)
 # bank D (Sant Antoni): the vehicle bank, pictures only
 # (bank A's tile classes, copied for bank D's checks: city.6502's .tclass)
 _tc = _re.search(r'\.tclass\n(.*?)\n\n', open('city.6502').read(), _re.S).group(1)
@@ -125,11 +127,8 @@ ssd = make_ssd('VICE87', [('!BOOT', b'*RUN VICELDR\r', 0xFFFF0000, 0xFFFF0000),
                           ('VICEROC', bytes(romc[:usedc]), 0xFFFF3000, 0xFFFF3000),
                           ('VICEROD', bytes(romd[:usedd]), 0xFFFF3000, 0xFFFF3000),
                           ('VICEROE', bytes(rome[:usede]), 0xFFFF3000, 0xFFFF3000),
-                          ] + [('VMAP' + 'MNOP'[k], bytes(MAPS[k]), 0xFFFF3000, 0xFFFF3000) for k in range(len(MAPS))] + [
-                          ('VICE87', bytes(rom), 0xFFFF8000, 0xFFFF8000),
-                          ('VICE87B', bytes(romb), 0xFFFF8000, 0xFFFF8000),
-                          ('VICE87C', bytes(romc), 0xFFFF8000, 0xFFFF8000),
-                          ('VICE87D', bytes(romd), 0xFFFF8000, 0xFFFF8000),
-                          ('VICE87E', bytes(rome), 0xFFFF8000, 0xFFFF8000)])
+                          ] + [('VMAP' + 'MNOP'[k], bytes(MAPS[k]), 0xFFFF3000, 0xFFFF3000) for k in range(len(MAPS))])
+# (33.11: the disc was full - the full-size copies VICE87, VICE87B-E are gone; the
+# loader's VICEROx files are the banks, and the release zip has the ROM images)
 open('out/VICE87.ssd', 'wb').write(ssd)
 print('VICE87.ssd written')

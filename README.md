@@ -49,7 +49,8 @@ A standard unexpanded BBC Micro won't run it.
 4. Type `*VICE87` and press RETURN.
 
 The release also has the eight ROM images (A–E for the game, M–O for the
-map), if you'd rather load them another way. There's also a printable
+map), if you'd rather load them another way (on the disc they're VICEROM,
+VICEROB–E and VMAPM–O). There's also a printable
 function key strip.
 
 ### Controls
@@ -62,11 +63,17 @@ function key strip.
 | RETURN | get in or out of a car, bike or boat |
 | T | tow truck: hook or let go. Lorry: hitch or unhitch the trailer |
 | SPACE | on foot: punch. At a lock or safe: hit the mark |
-| f0 | status page (press again: the story so far; at a bent cop: pay him) |
+| f0 | status page; press again for the story so far, and again for the job you're on and what to do (at a bent cop: pay him) |
 | f1–f6 | your six pockets: show or use what's in it; an empty one picks something up |
-| f7 | satnav: choose who to go to |
+| f7 | satnav: choose who to go to (not during a phone job) |
 | P | pause |
 | Joystick | press fire to switch to it: fire 1 drives, fire 2 is RETURN |
+
+**Hearts and lives:** the four hearts on the panel empty as you're hurt, and
+come back one every 15 seconds. Lose them all and you're WASTED: a life
+gone (the number beside the hearts), £100 for the hospital, and you're out
+on foot outside the Centre de Salut. Each promotion is a life more. Lose
+the last life and it's GAME OVER: the story starts again, off the ferry.
 
 The panel's arrow points to where you're going. The number beside it is the
 distance in tens of squares, and a flashing yellow square marks the spot.
@@ -118,6 +125,12 @@ and are expected to fail.
 
 Calls between banks go through small stub routines. Banks A to D are full,
 or very nearly; bank E has about 10K free.
+
+### The f0 job page
+
+`game/mkjobpage.py` holds the text for the f0 page that describes the job
+you're on, one entry per mission step. The build turns it into
+`game/jobtext87.6502`.
 
 ### The map
 

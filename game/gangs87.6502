@@ -175,11 +175,10 @@ NHANG = 5
     LDA mstep : CMP #MERRGET : BCC ga_hcn
     LDA egiver : BEQ ga_hcn : CMP #4 : BCS ga_hcn : BCC ga_hcy
 .ga_hcm
-    \ Mariano: always, till his first job's done (not in your car, not in
-    \ hospital); then when he's about (marin) - and while he's a job out
+    \ Mariano: always (not in your car, not in hospital, not while his own
+    \ errands are out)
     LDA story : BEQ ga_hcy
-    CMP #2 : BCC ga_hcm1
-    LDA marin : BNE ga_hcy : BEQ ga_hcn
+    CMP #2 : BCS ga_hcy                      \ (33.11: from then on, always at his bar - no more coming and going)
 .ga_hcm1
     LDA mstep : CMP #MDRIVE : BEQ ga_hcn
     CMP #MHOSP : BCC ga_hcy
@@ -240,6 +239,7 @@ NHANG = 5
 
 \ the status screen (f0) is in bank D (status87.6502), its entry at &8018
 .status JSR tod : EQUW &8018
+.cgover JSR tod : EQUW &8030                \ (33.11: GAME OVER - bank D passes it to E)
 
 \ the missions are in bank D (mission87.6502)
 .mission  JSR tod : EQUW &8024

@@ -5,7 +5,7 @@ b, r = t87.start(); S = b.S; m = b.m
 hold(b, 10)
 
 # walk to the taxi parked on the harbour front (94,220) and get in
-m[S['pxh']] = 37 + S['XMARGIN']; m[S['pyh']] = 64 + S['MARGIN']; hold(b, 60)   # (parked cars are only about while you're near)
+m[S['pxh']] = 33 + S['XMARGIN']; m[S['pyh']] = 64 + S['MARGIN']; hold(b, 60)   # (parked cars are only about while you're near; 33.11: not right by Mariano, always there now - he'd give you a job)
 taxi = [i for i in range(1, 24) if m[S['OTYPE'] + i] == 1 and m[S['OCOL'] + i] == S['TAXICOL']][0]
 m[S['pxh']] = m[S['OXH'] + taxi]; m[S['pxl']] = (m[S['OXL'] + taxi] - 0x60) & 255; m[S['pyh']] = m[S['OYH'] + taxi]; m[S['pyl']] = m[S['OYL'] + taxi]
 hold(b, 20); t87.hold(b, 2, 'RET'); hold(b, 10)
