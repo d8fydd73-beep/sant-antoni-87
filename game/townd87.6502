@@ -110,8 +110,8 @@ csave = &165E
 mudcap = &165F
 MUDMAX = 24                                   \ on the red earth (a car's top speed is 112)
 BUSMAX = 64                                   \ the okupas' old bus, flat out
-PAVEFREE = 2                                  \ squares of pavement a car can cross at speed ...
-PAVEMAX = 16                                  \ ... then it crawls
+PAVEFREE = 4                                  \ squares of pavement a car can cross at speed ... (33.23: was 2)
+PAVEMAX = 40                                  \ ... then it's held to this (33.23: was 16, a crawl)
 WOBBLEV = 40                                  \ a motorbike off the road twitches above this speed ...
 WOBBLER = 15                                  \ ... now and then (a power of 2, less 1: higher is calmer)
 EDGEHI = &D0 : EDGELO = &30                   \ how close to an edge a vehicle's middle may go ...

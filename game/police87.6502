@@ -914,7 +914,7 @@ MAXWANTED = 5
     LDA money+1 : ADC #0 : STA money+1
 .at7
     LDA #SFX_BEEP : JSR sfx
-    LDA #HF_MONEY : ORA hudf : STA hudf
+    LDA #HF_MONEY : JSR hudor
 .atshow
     \ "BANK £nnnnn  D/W"
     LDA msgt : CMP #4 : BCS at8                \ (another message showing)
@@ -934,7 +934,7 @@ MAXWANTED = 5
     LDA #3 : STA msgt                         \ (only while you stand there)
 .at8
     RTS
-.m_bank EQUS "BANK `"
+.m_bank EQUS "BANK ", GL_PTS
 .m_dw   EQUS "D/W  "
 
 \ ---------------------------------------------------------------------------

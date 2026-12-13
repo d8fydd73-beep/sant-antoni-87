@@ -613,7 +613,17 @@ NC_LOCK = 48 : NC_COP = 56 : NC_BANK = 64 : NC_LAUR = 80 : NC_COVE = 88 : NC_SEA
 .cl_sg1z
     RTS
 .cl_sg2
-    LDA pty : CMP #3 : BCC theend
+    LDA pyh : CMP #MARGIN+2 : BCS cl_sg9     \ (still sailing up the map)
+    \ (33.22) at the top of the map, where the sea stops the boat: carry it
+    \ on up and off the top of the screen, then the end
+    LDA #12 : STA ph : LDA #0 : STA ps       \ (heading north)
+    LDA pyl : SEC : SBC #&18 : STA pyl : STA &0FFE
+    LDA pyh : SBC #0 : STA pyh : STA &0FFF   \ (lastpos too: bank D's edge guard puts a
+    BEQ cl_sg8                               \  boat back there - here, now) (row 0: off the top)
+    CMP #&F0 : BCC cl_sg9                    \ (wrapped below 0 - off too)
+.cl_sg8
+    JMP theend
+.cl_sg9
     RTS
 
 \ (33.20, for testing) SHIFT-CTRL-f9: straight to the end - every mission
@@ -653,7 +663,7 @@ NC_LOCK = 48 : NC_COP = 56 : NC_BANK = 64 : NC_LAUR = 80 : NC_COVE = 88 : NC_SEA
     LDA #8 : LDX #1 : LDY #7 : JSR tstr : EQUS "OUT OF CALA SALADA", 0
     LDA #11 : LDX #1 : LDY #5 : JSR tstr : EQUS "GLORY'S IS YOURS,", 0
     LDA #13 : LDX #1 : LDY #5 : JSR tstr : EQUS "AND SANT ANTONI.", 0
-    LDA #16 : LDX #1 : LDY #2 : JSR tstr : EQUS "YOU MADE `", 0
+    LDA #16 : LDX #1 : LDY #2 : JSR tstr : EQUS "YOU MADE ", GL_PTS, 0
     JSR tmoney
     LDA #20 : LDX #1 : LDY #6 : JSR tstr : EQUS "THANKS FOR PLAYING", 0
     LDA #22 : LDX #1 : LDY #6 : JSR tstr : EQUS "SANT ANTONI '87", 0
@@ -695,7 +705,7 @@ NC_LOCK = 48 : NC_COP = 56 : NC_BANK = 64 : NC_LAUR = 80 : NC_COVE = 88 : NC_SEA
 .cl_p10h EQUB HI(10000), HI(1000), HI(100), HI(10), 0
 
 .cl_m_night  EQUS "PAID! TONIGHT: GO!  ", 0
-.cl_m_price  EQUS "XAVI: BANK `20000!  ", 0
+.cl_m_price  EQUS "XAVI: BANK ", GL_PTS, "20000!  ", 0
 .cl_m_n2     EQUS "2: FETCH LAURENT    ", 0
 .cl_m_n2in   EQUS "LAURENT: TO GLORY'S ", 0
 .cl_m_n3     EQUS "3: THE DJ TO GLORY'S", 0
@@ -740,7 +750,7 @@ NC_LOCK = 48 : NC_COP = 56 : NC_BANK = 64 : NC_LAUR = 80 : NC_COVE = 88 : NC_SEA
 .cl_m_gin    EQUS "GLORY'S: NOT A MARK!", 0
 .cl_m_hurt   EQUS "THE GUEST'S HURT!   ", 0
 .cl_m_gout   EQUS "YOU LEFT THE GUEST! ", 0
-.cl_m_paid   EQUS "XAVI PAYS `", 0
+.cl_m_paid   EQUS "XAVI PAYS ", GL_PTS, 0
 
 \ ---------------------------------------------------------------------------
 \ (33.11) Mariano's flyers, while you're not on a motorbike (bank D's chfly):
@@ -792,7 +802,7 @@ FLYBX = 39 : FLYBY = 147                    \ the street outside Mariano's
     LDA #2 : LDX #5 : LDY #1 : JSR tstr : EQUS "GAME OVER", 0
     LDA #6 : LDX #1 : LDY #7 : JSR tstr : EQUS "WASTED, AND NO", 0
     LDA #8 : LDX #1 : LDY #7 : JSR tstr : EQUS "LIVES LEFT", 0
-    LDA #11 : LDX #1 : LDY #2 : JSR tstr : EQUS "YOU HAD `", 0
+    LDA #11 : LDX #1 : LDY #2 : JSR tstr : EQUS "YOU HAD ", GL_PTS, 0
     JSR tmoney
     LDA #14 : LDX #1 : LDY #6 : JSR tstr : EQUS "THE STORY STARTS", 0
     LDA #16 : LDX #1 : LDY #6 : JSR tstr : EQUS "AGAIN, OFF THE", 0
@@ -902,5 +912,5 @@ FLYBX = 39 : FLYBY = 147                    \ the street outside Mariano's
     RTS
 .ew_bits EQUB 1, 2, 4, 8, 16, 32, 64, 128
 WRBONUS = 50
-.ew_m_pepe EQUS "PEPE: GRACIES! `", 0
-.ew_m_gang EQUS "THE GANG PAYS `", 0
+.ew_m_pepe EQUS "PEPE: GRACIES! ", GL_PTS, 0
+.ew_m_gang EQUS "THE GANG PAYS ", GL_PTS, 0

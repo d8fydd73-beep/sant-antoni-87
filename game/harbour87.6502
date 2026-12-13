@@ -346,5 +346,5 @@ NM_CRUSH = 128 : NM_MARINA = 136 : NM_SHIP = 144
 .hb_m_stock  EQUS "THE STOCK: MARINA!  ", 0
 .hb_m_patrol EQUS "THE PATROL BOAT!    ", 0
 .hb_m_fail   EQUS "NEUS: NOT GOOD!     ", 0
-.hb_m_paid   EQUS "TIO VICENT PAYS `", 0
-.hb_m_all    EQUS "MARINA'S YOURS `", 0
+.hb_m_paid   EQUS "TIO VICENT PAYS ", GL_PTS, 0
+.hb_m_all    EQUS "MARINA'S YOURS ", GL_PTS, 0

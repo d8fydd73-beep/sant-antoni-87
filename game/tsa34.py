@@ -75,8 +75,11 @@ ok(m[S['story']] == 1 and m[S['mstep']] == MCSAIL and m[S['mchain']] == 4 and m[
 ok(check_map(b) == 0, 'the screen drawn there')
 beside(bs[0], 1); hold(b, 2); t87.hold(b, 2, 'RET'); hold(b, 6)
 ok(m[S['mstep']] == MCSAILGO, 'aboard')
-m[S['pyh']] = 2 - NY + S['MARGIN']
-b.run(until_vsync=b.vsync + 30, max_cycles=40 * 300000)      # (THE END stops the game: no frame end to wait for)
+m[S['pyh']] = 3 - NY + S['MARGIN']; hold(b, 4)
+print('    at the top of the map: pyh', m[S['pyh']], 'cchain', m[S['cchain']])
+ok(m[S['cchain']] == 7, '(33.22) at the top of the map it sails on - not the end yet')
+m[S['pyh']] = 1 - NY + S['MARGIN']; m[S['pyl']] = 0x80    # (row 1: where the sea stops it - carried on from there)
+b.run(until_vsync=b.vsync + 160, max_cycles=170 * 300000)    # (THE END stops the game: no frame end to wait for)
 print('    out to sea: cchain', m[S['cchain']])
 ok(m[S['cchain']] == 8, 'north off the map: THE END')
 # (33.21) a phone NARCOTICS job's pick-up: GOT THE GEAR, not page <job> of memory

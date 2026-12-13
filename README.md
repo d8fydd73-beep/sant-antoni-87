@@ -71,7 +71,7 @@ function key strip.
 
 **Hearts and lives:** the four hearts on the panel empty as you're hurt, and
 come back one every 15 seconds. Lose them all and you're WASTED: a life
-gone (the number beside the hearts), £100 for the hospital, and you're out
+gone (the number beside the hearts), 100 pesetas for the hospital, and you're out
 on foot outside the Centre de Salut. You earn a life more with each
 promotion, each story mission you finish, and every five patients the
 ambulance gets to the Centre de Salut (up to 9). Lose the last life and it's

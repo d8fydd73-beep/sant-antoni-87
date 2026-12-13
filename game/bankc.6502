@@ -230,12 +230,7 @@ ASSERT P% = &8059
     LDA #0 : STA ODMG,Y : STA ODRAWN,Y : STA OFRM,Y : STA OABT,Y : STA OSPD,Y
     LDA #1 : STA ONEED,Y
     LDA tmp3 : LSR A : LSR A : CLC : ADC #1 : STA OHOME,Y
-    LDX tmp3 : LDA #0                        \ (locked like the first one was)
-    LDA parked+3,X : CMP #TOWCOL : BCS shl0
-    TXA : AND #15 : CMP #8 : BNE shl0
-    LDA #1 : STA OLOCK,Y : CLC : RTS
-.shl0
-    LDA #0 : STA OLOCK,Y
+    LDX tmp3 : JSR lockrule : STA OLOCK,Y    \ (locked like the first one was)
     CLC : RTS
 .sh9
     SEC : RTS
@@ -278,7 +273,8 @@ INCLUDE "map87.6502"            \ (and the town map)
 \ never the tow truck or the taxi).  Keeps X, Y.
 .lockrule
     LDA parked+3,X : CMP #TOWCOL : BCS lr0
-    TXA : AND #15 : CMP #8 : BNE lr0          \ (entries 2, 6, 10: three of them)
+    TXA : AND #15 : CMP #8 : BNE lr0          \ (entries 6, 10, 14 ...
+    CPX #8 : BEQ lr0                          \ ... 33.23: not 2, the car on the quay you start by)
     LDA #1 : RTS
 .lr0
     LDA #0 : RTS

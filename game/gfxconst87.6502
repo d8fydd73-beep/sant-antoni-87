@@ -46,6 +46,7 @@ GL_HEART0 = 138
 GL_BLOCK = 139
 GL_BLOCK0 = 140
 GL_STAR = 141
+GL_PTS = 142
 NCARCOL = 4
 NCIVCOL = 3   \ colours a car can be resprayed (not the police blue)
 COPCOL = 3

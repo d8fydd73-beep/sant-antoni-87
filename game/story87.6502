@@ -327,7 +327,7 @@ BRIBESTAR = 200                         \ his price, a star
 .sy_m_got    EQUS "PICKED IT UP        ", 0
 .sy_m_full   EQUS "YOUR HANDS ARE FULL ", 0
 .sy_m_search EQUS "POLICIA: STOP THERE!", 0
-.sy_m_bent   EQUS "BENT COP! F0: `", 0
+.sy_m_bent   EQUS "BENT COP! F0: ", GL_PTS, 0
 .sy_m_paid   EQUS "PAID OFF. GO!       ", 0
 .sy_m_poor   EQUS "NOT ENOUGH CASH!    ", 0
 .sy_m_arrest EQUS "ARRESTED: CASH TAKEN", 0

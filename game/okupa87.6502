@@ -551,4 +551,4 @@ OKPAY = 2000
 .ok_m_go     EQUS "TO THE IBIZA ROAD!  ", 0
 .ok_m_back   EQUS "BACK IN THE BUS!    ", 0
 .ok_m_lost   EQUS "THE BUS: GONE!      ", 0
-.ok_m_gone   EQUS "BUS GONE! PEPE `", 0
+.ok_m_gone   EQUS "BUS GONE! PEPE ", GL_PTS, 0

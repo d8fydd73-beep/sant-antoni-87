@@ -130,10 +130,10 @@ pass
 for k in range(3):
     put(35, 5, True); m[S['pcol']] = S['BOATCOL']; m[S['lastcar']] = bs; m[S['wanted']] = 0; hold(b, 1)
 ok(m[S['mstep']] == S['MCL0'] + 19, 'on the boat: out to sea')
-put(35, 2, True); m[S['pcol']] = S['BOATCOL']; m[S['lastcar']] = bs
+put(35, 1, True); m[S['pcol']] = S['BOATCOL']; m[S['lastcar']] = bs   # (33.22: row 1, where the sea stops it - carried off the top from there)
 def raw(n, *k):
     b.keys = set(t87.KEY[q] for q in k); b.run(until_vsync=b.vsync + n, max_cycles=(n + 4) * 300000)
-raw(30)
+raw(150)
 t87.tv_picture(b, 'out/sa33-end.png')
 ok(m[S['cchain']] == 8, 'the north edge in the boat: THE END')
 raw(6, 'F0'); raw(10); hold(b, 10)

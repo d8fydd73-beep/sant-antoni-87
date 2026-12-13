@@ -305,6 +305,6 @@
 .m_taxito   EQUS "TAXI TO ", 0
 .m_fled     EQUS "PASSENGER FLED!     ", 0
 .m_farelost EQUS "FARE LOST           ", 0
-.m_paid     EQUS "FARE PAID! `", 0
-.m_shift   EQUS "SHIFT OVER! `", 0
+.m_paid     EQUS "FARE PAID! ", GL_PTS, 0
+.m_shift   EQUS "SHIFT OVER! ", GL_PTS, 0
 .m_offduty EQUS "OFF DUTY: DO A JOB  ", 0

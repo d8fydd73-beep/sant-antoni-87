@@ -453,7 +453,7 @@ WSTEP = &14                             \ (a 13th of a square a frame: a stroll)
 .mi_m_noroom  EQUS "NO ROOM: DROP ONE   ", 0
 .mi_m_aboard2 EQUS "ABOARD: BACK TO NEUS", 0
 .mi_m_gone    EQUS "THE PACKAGES: LOST! ", 0
-.mi_m_npaid   EQUS "NEUS PAYS `600      ", 0
+.mi_m_npaid   EQUS "NEUS PAYS ", GL_PTS, "600      ", 0
 
 \ ---------------------------------------------------------------------------
 \ Mariano run over (gangs87 sees him hurt at his bar): cred lost, he's taken
@@ -689,8 +689,8 @@ errx   = &1086 : erry = &1087           \ (scratch: the giver's square)
 .m_eboat EQUS "A BOAT RUN: FETCH IT", 0
 .m_egot  EQUS "GOT IT: TAKE IT BACK", 0
 .m_elost EQUS "LOST IT: GET ANOTHER", 0
-.m_epaid EQUS "GOOD WORK. PAID `", 0
-.m_ephone EQUS "PHONES ON. PAID `", 0
+.m_epaid EQUS "GOOD WORK. PAID ", GL_PTS, 0
+.m_ephone EQUS "PHONES ON. PAID ", GL_PTS, 0
 
 \ ---------------------------------------------------------------------------
 \ Mariano's own missions (when he trusts you enough - chtrust - and he's
@@ -997,8 +997,8 @@ NFLY = 7
 .mc_m_merc    EQUS "THEY LIFTED MY MERC!", 0
 .mc_m_mercis  EQUS "MERC'S HERE: GET IN!", 0
 .mc_m_chfail  EQUS "MARIANO: NOT GOOD!  ", 0
-.mc_m_chdone  EQUS "MARIANO PAYS `", 0
-.mc_m_chall   EQUS "XAVI AT PARAISO `", 0
+.mc_m_chdone  EQUS "MARIANO PAYS ", GL_PTS, 0
+.mc_m_chall   EQUS "XAVI AT PARAISO ", GL_PTS, 0
 .mc_m_chback  EQUS "DONE: BACK TO HIM   ", 0
 .mc_m_needbar EQUS "NEED CROWBAR IN HAND", 0
 .mc_m_nobar   EQUS "NO CROWBAR: MARIANO ", 0

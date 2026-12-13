@@ -30,7 +30,7 @@ ok(m[S['ph']] != 4 and at()[0] < 16.5, 'backed up a bit: it can turn away from t
 drive(0, 17, 79, 0)
 go(40, ':')
 pc = at(); print('    a car along the pavement:', pc, 'speed', m[S['ps']])
-ok(m[S['ps']] <= 16 and pc[0] < 26, 'along the pavement a car only crawls')
+ok(m[S['ps']] <= 40, 'along the pavement a car is held back (33.23: to 40, after 4 squares)')
 drive(0, 17, 77, 0)
 go(30, ':')
 print('    on the road beside it:', at(), 'speed', m[S['ps']])

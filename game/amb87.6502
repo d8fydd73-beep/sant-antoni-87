@@ -135,4 +135,4 @@
 .m_emerg   EQUS "EMERGENCY! GET THERE", 0
 .m_tohosp  EQUS "TO HOSPITAL! QUICK! ", 0
 .m_patlost EQUS "PATIENT LOST        ", 0
-.m_saved   EQUS "PATIENT SAVED! `", 0
+.m_saved   EQUS "PATIENT SAVED! ", GL_PTS, 0

@@ -167,5 +167,6 @@ print('    after:', repr(msg()), 'lives', m[R['lives']], 'at', (m[S['pxh']] - S[
 ok(m[R['lives']] == 3 and (m[S['pxh']] - S['XMARGIN'], m[S['pyh']] - S['MARGIN'] + NY) == (67, 159), 'f0: a new game, three lives, off the ferry')
 quay = [i for i in range(1, 24) if m[S['OTYPE'] + i] == 1 and (m[S['OXH'] + i] - S['XMARGIN'], m[S['OYH'] + i] - S['MARGIN'] + NY) == (65, 158)]
 ok(len(quay) == 1, 'the car on the quay is back (33.15)')
+ok(len(quay) == 1 and m[S['OH'] + quay[0]] == 12 and m[S['OLOCK'] + quay[0]] == 0, 'the quay car: unlocked, facing north (33.23)')
 ok(list(m[0x0DDD:0x0DE2]) == [0] * 5, 'a new game: the crushed wrecks back (33.17)')
 print('FAILS:', fails)

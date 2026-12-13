@@ -85,7 +85,7 @@
 .gmc2
     LDA wanted : CMP lwanted : BEQ gm1
     STA lwanted
-    LDA #HF_RANK : ORA hudf : STA hudf        \ (the stars show where the rank is)
+    LDA #HF_RANK : JSR hudor        \ (the stars show where the rank is)
 .gm1
     JSR wreckq
     JSR healthtick
@@ -134,7 +134,7 @@
     LDX job
     LDA jobtime,X : STA jtime
     LDA #0 : STA jsub
-    LDA #HF_LINE : ORA hudf : STA hudf
+    LDA #HF_LINE : JSR hudor
     JSR carjobq : BNE jb4a
     JSR spawncar                           \ the car waits at the pick-up place
 .jb4a
@@ -157,7 +157,7 @@
     \ on a job: the clock
     INC jsub : LDA jsub : CMP #25 : BCC jb6
     LDA #0 : STA jsub
-    LDA #HF_TIME : ORA hudf : STA hudf
+    LDA #HF_TIME : JSR hudor
     DEC jtime : BNE jb6
     \ out of time
     LDA #5 : JSR losecred
@@ -221,7 +221,7 @@
     BCC jb8a
     LDA #&FF : STA money : STA money+1
 .jb8a
-    LDA #HF_MONEY : ORA hudf : STA hudf
+    LDA #HF_MONEY : JSR hudor
     LDA jobcred,X : CLC : ADC cred : STA cred
     LDA cred+1 : ADC #0 : STA cred+1
     \ that phone's next job
@@ -264,7 +264,7 @@
     LDA jx : STA tmp : LDA jy : STA tmp2     \ the old place
     PLA : STA jy : PLA : STA jx
     LDA tmp3 : STA jstate
-    LDA #HF_LINE : ORA hudf : STA hudf
+    LDA #HF_LINE : JSR hudor
     LDA tmp : LDY tmp2 : JSR refreshtile    \ old one back to normal
     LDA jx : LDY jy : JMP refreshtile       \ new one marked
 
@@ -273,7 +273,7 @@
     JSR killped                              \ (a crew member walking about)
     LDA #0 : STA jstate : STA pjob : STA hcrew : STA jbroke
     LDA #&FF : STA jcar                      \ (a job car left behind is just a car)
-    LDA #HF_LINE : ORA hudf : STA hudf
+    LDA #HF_LINE : JSR hudor
     LDA jx : LDY jy : JMP refreshtile
 
 \ ---- cred and rank ----
@@ -297,7 +297,7 @@
 .cr4
     CPX rank : BEQ cr9
     STX tmp
-    LDA #HF_RANK : ORA hudf : STA hudf
+    LDA #HF_RANK : JSR hudor
     LDA rank : CMP tmp : BCS cr8             \ demoted: just show it
     LDA tmp : STA rank
     LDA #SFX_PROMO : JSR sfx
@@ -374,7 +374,7 @@
     LSR A : CLC : ADC #20 : CMP #100 : BCC P%+4 : LDA #99
     CMP jtime : BCC rsp9
     STA jtime : LDA #0 : STA jsub
-    LDA #HF_TIME : ORA hudf : STA hudf
+    LDA #HF_TIME : JSR hudor
 .rsp9
     RTS
 .ga3b
@@ -389,7 +389,7 @@
     LDA #0 : STA pdmg : STA wanted
     LDA #125 : STA bumpt
     JSR newcol
-    LDA #HF_MONEY : ORA hudf : STA hudf
+    LDA #HF_MONEY : JSR hudor
     LDX #LO(m_spray) : LDY #HI(m_spray)
 \ message (X, Y; ends at a 0) with the cost in tmp/tmp2 straight after it
 .costmsg
@@ -638,7 +638,7 @@
     LDA #0 : STA tmp2
     LDA money : CLC : ADC tmp : STA money
     LDA money+1 : ADC #0 : STA money+1
-    LDA #HF_MONEY : ORA hudf : STA hudf
+    LDA #HF_MONEY : JSR hudor
     LDA #NFX_BOOM : JSR nfx
     LDX #LO(m_crushed) : LDY #HI(m_crushed) : JMP costmsg
 .cr9x
@@ -665,12 +665,12 @@
     INC regsec : LDA regsec : CMP #15 : BCC ht9
     LDA #0 : STA regsec
     INC health
-    LDA #HF_HEARTS : ORA hudf : STA hudf
+    LDA #HF_HEARTS : JSR hudor
 .ht9
     RTS
 
 .hurt                                        \ lose a heart
-    LDA #HF_HEARTS : ORA hudf : STA hudf
+    LDA #HF_HEARTS : JSR hudor
     LDA #0 : STA regsec
     DEC health : BEQ wasted
     RTS
@@ -688,7 +688,7 @@
     LDA #MAXHEALTH : STA health
     LDA money : SEC : SBC #100 : STA money     \ the hospital bill
     LDA money+1 : SBC #0 : STA money+1
-    LDA #HF_MONEY : ORA hudf : STA hudf
+    LDA #HF_MONEY : JSR hudor
     BCS ws1a
     LDA #0 : STA money : STA money+1
 .ws1a
@@ -723,7 +723,7 @@
 .setmsg                                      \ show the 20 characters at X, Y
     STX msgp : STY msgp+1
     LDA #60 : STA msgt
-    LDA #HF_LINE : ORA hudf : STA hudf
+    LDA #HF_LINE : JSR hudor
     RTS
 
 \ P: pause / go on (a fresh press each time)
@@ -755,7 +755,11 @@
 .m_seen    EQUS "THEY CAN SEE YOU!   ", 0
 .m_lowlie  EQUS "LYING LOW: LOST 'EM ", 0
 .m_notjob  EQUS "NOT THE JOB CAR!    ", 0
-.m_crushed EQUS "CRUSHED! SCRAP `", 0
+\ (33.22) a part of the panel to redraw: A = its HF_ bit (bank B's room)
+.hudor
+    ORA hudf : STA hudf
+    RTS
+.m_crushed EQUS "CRUSHED! SCRAP ", GL_PTS, 0
 .m_fixit   EQUS "FIX IT FIRST: GARAGE", 0
 .m_kinds   EQUW m_heist, m_smash, m_jail, m_deal, m_casino, m_payroll
 .m_smash   EQUS "SMASH+GRAB: GET CREW", 0
@@ -784,14 +788,14 @@
 .m_bigcar  EQUS "TOO MANY FOR A BIKE ", 0
 .m_late    EQUS "TOO LATE! CRED -5   ", 0
 .m_nowork  EQUS "NO MORE WORK HERE   ", 0
-.m_done    EQUS "JOB DONE! +`", 0
+.m_done    EQUS "JOB DONE! +", GL_PTS, 0
 .m_promo   EQUS "PROMOTED: "
 .m_boss    EQUS "YOU ARE THE BOSS!   ", 0
-.m_spray   EQUS "RESPRAYED -`", 0
+.m_spray   EQUS "RESPRAYED -", GL_PTS, 0
 .m_toohot  EQUS "TOO HOT TO RESPRAY! ", 0
-.m_broke   EQUS "SPRAY COSTS `", 0
+.m_broke   EQUS "SPRAY COSTS ", GL_PTS, 0
 .m_wreck   EQUS "CAR WRECKED! CRED-10", 0
-.m_wasted  EQUS "WASTED!    -`100    ", 0
+.m_wasted  EQUS "WASTED!    -", GL_PTS, "100    ", 0
 .m_phone   EQUS "PHONE   ", 0
 .m_nobody  EQUS "NOBODY IS CALLING   ", 0
 .m_fare8   EQUS "FARE    "
@@ -806,14 +810,14 @@ COL_YELLOW = 0 : COL_RED = 1 : COL_CYAN = 2 : COL_WHITE = 3 : COL_GREEN = 4 : CO
 .hud
     LDA msgt : BEQ hu1
     DEC msgt : BNE hu1
-    LDA #HF_LINE : ORA hudf : STA hudf       \ message over
+    LDA #HF_LINE : JSR hudor       \ message over
 .hu1
     LDA mode : CMP lmode : BEQ hu1a
     STA lmode : LDA #&FF : STA ldmg
 .hu1a
     LDA hudf : AND #HF_MONEY : BEQ hu2
     LDA #0 : STA prow : STA pcolx : LDA #COL_YELLOW : STA pcolr
-    LDA #'`' : JSR pch
+    LDA #GL_PTS : JSR pch
     LDA money : STA tmp : LDA money+1 : STA tmp2
     JSR printnum
 .hu2
@@ -913,7 +917,7 @@ COL_YELLOW = 0 : COL_RED = 1 : COL_CYAN = 2 : COL_WHITE = 3 : COL_GREEN = 4 : CO
     LDA #12 : STA pcolx : LDA #' ' : JSR pch
     LDA #15 : STA pcolx : LDA #' ' : JSR pch
     LDA #&FF : STA larrow : STA ldmg : STA ldist
-    LDA #HF_TIME : ORA hudf : STA hudf
+    LDA #HF_TIME : JSR hudor
 .hu6
     JSR arrow
     LDA hudf : AND #HF_TIME : BEQ hu7

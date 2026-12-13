@@ -253,7 +253,9 @@ INCLUDE "jobtext87.6502"
 .ga_sy3
     \ the club money
     LDA #16 : LDX #1 : LDY #7 : JSR tstr : EQUS "THE CLUB MONEY", 0
-    LDA cchain : LDX #6 : LDY #17 : JSR tfrac
+    LDA cchain : CMP #NCLUB : BCC ga_sycc : LDA #NCLUB  \ (33.22: the end goes past - 6 of 6, not 7)
+.ga_sycc
+    LDX #6 : LDY #17 : JSR tfrac
     \ Glory's
     LDA #20 : LDX #1 : LDY #7 : JSR tstr : EQUS "GLORY'S", 0
     LDA cchain : CMP #NCLUB+1 : BCS ga_sy4
@@ -261,9 +263,9 @@ INCLUDE "jobtext87.6502"
     LDA #21 : LDX #3 : LDY #2 : JSR tstr : EQUS "PAID: TONIGHT!", 0
     RTS
 .ga_sy6
-    LDA #21 : LDX #3 : LDY #5 : JSR tstr : EQUS "PRICE `20000", 0
+    LDA #21 : LDX #3 : LDY #5 : JSR tstr : EQUS "PRICE ", GL_PTS, "20000", 0
     \ (test 33.3) what's in the bank towards it
-    LDA #23 : LDX #3 : LDY #6 : JSR tstr : EQUS "BANKED `", 0
+    LDA #23 : LDX #3 : LDY #6 : JSR tstr : EQUS "BANKED ", GL_PTS, 0
     LDA BANKL : STA tmp : LDA BANKL+1 : STA tmp2 : JMP tmoney2
 .ga_sy4
     BNE ga_sy5
@@ -332,6 +334,9 @@ tfont = &1078                           \ 8: the character's rows, shifted out 2
 tcell = &0FF8 : tcl = &0FFA : tcr = &0FFB
 .tchar
     LDY #7
+    CMP #GL_PTS : BNE ga_tcp                 \ (33.22: the peseta sign - not in the BBC's font)
+    LDA #LO(e_pts) : STA src : LDA #HI(e_pts) : STA src+1 : BNE ga_tc0a
+.ga_tcp
     CMP #127 : BNE ga_tc0
     LDA #&FF
 .ga_tcf
