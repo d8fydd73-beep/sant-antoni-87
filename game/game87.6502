@@ -206,9 +206,10 @@
     LDA #SFX_BEEP : JSR sfx
     \ picked up: now the drop-off
     LDX job : LDA jobdrop,X : LDY #2 : JSR settarget
+    LDY job : LDA jobtype,Y                  \ (33.21: the job's type first - TAY after the
+    LDX #LO(m_gotcrew) : LDY #HI(m_gotcrew)  \  pointer sent the message to page <job>: rubbish)
+    CMP #JOB_PACKAGE : BNE jb7a
     LDX #LO(m_gotgear) : LDY #HI(m_gotgear)
-    LDA job : TAY : LDA jobtype,Y : CMP #JOB_PACKAGE : BEQ jb7a
-    LDX #LO(m_gotcrew) : LDY #HI(m_gotcrew)
 .jb7a
     JMP setmsg
 .jb8

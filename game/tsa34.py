@@ -79,4 +79,20 @@ m[S['pyh']] = 2 - NY + S['MARGIN']
 b.run(until_vsync=b.vsync + 30, max_cycles=40 * 300000)      # (THE END stops the game: no frame end to wait for)
 print('    out to sea: cchain', m[S['cchain']])
 ok(m[S['cchain']] == 8, 'north off the map: THE END')
+# (33.21) a phone NARCOTICS job's pick-up: GOT THE GEAR, not page <job> of memory
+b.keys = {t87.KEY['F0']}; b.run(until_vsync=b.vsync + 6, max_cycles=10 * 300000)   # (f0: on from THE END)
+b.keys = set(); hold(b, 10)
+m[S['story']] = 2; m[S['mstep']] = 0; m[S['mode']] = 1; m[S['pcol']] = 1; m[S['wanted']] = 0
+PX = [67,90,46,65,14,25,44,79,16,50,25,58,54,102,46,51,69]; PY = [156,116,128,130,176,93,116,130,137,178,149,137,90,111,149,116,109]
+JP = {1: 2, 5: 8, 12: 13, 17: 5, 18: 12, 20: 9}
+bad = []
+for j, p in JP.items():
+    x, y = PX[p], PY[p]
+    put(x, y - 3, 1); hold(b, 10)
+    m[S['job']] = j; m[S['jstate']] = 1; m[S['jx']] = x; m[S['jy']] = y; m[S['jtime']] = 60; m[S['msgt']] = 0
+    put(x, y, 1); hold(b, 3)
+    w = bytes(m[0x0F40 + 20:0x0F40 + 40])
+    if m[S['jstate']] != 2 or not w.startswith(b'GOT THE GEAR'): bad.append((j, w))
+print('    narcotics pick-ups:', bad or 'all GOT THE GEAR')
+ok(bad == [], 'every narcotics pick-up: GOT THE GEAR: GO! (33.21)')
 print('FAILS:', fails)
