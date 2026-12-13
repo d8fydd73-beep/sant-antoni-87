@@ -18,7 +18,7 @@ KEYS = [
     ('f6', ['POCKET 6', 'show / use', 'empty: pick up']),
     ('f7', ['SATNAV', 'who to', 'go to']),
     ('f8', ['', '', '']),
-    ('f9', ['SHIFT+f9', 'test: skip', 'a mission']),
+    ('f9', ['', '', ''] if __import__('os').environ.get('SA87RELEASE') == '1' else ['SHIFT+f9', 'test: skip one', '+CTRL: the end']),   # (33.24: the release has no test keys)
 ]
 
 def strip(c, x0, y0, colour=True):
@@ -52,7 +52,7 @@ def strip(c, x0, y0, colour=True):
     c.setDash()
     return W
 
-c = canvas.Canvas('SANT87-key-strip.pdf', pagesize=landscape(A4))
+c = canvas.Canvas(__import__('os').environ.get('STRIPOUT', 'SANT87-key-strip.pdf'), pagesize=landscape(A4))
 c.setTitle("Sant Antoni '87 - function key strip")
 pw, ph = landscape(A4)
 x0 = (pw/mm - (LOGO + PITCH*10)) / 2

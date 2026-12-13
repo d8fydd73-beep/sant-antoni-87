@@ -42,16 +42,18 @@ A standard unexpanded BBC Micro won't run it.
 
 ## Playing
 
-1. Download the latest zip from **Releases** (on the right of this page).
+1. Download `SANT87-v1.0.zip` from **Releases** (on the right of this page).
 2. Put `SANT87.ssd` in drive 0 and press **SHIFT+BREAK**.
 3. The loader puts the eight ROM images into free sideways RAM banks and says
    which bank each went to.
-4. Type `*VICE87` and press RETURN.
+4. Type `*VICE87` and press RETURN. The title screen comes up: press SPACE
+   to play.
 
 The release also has the eight ROM images (A–E for the game, M–O for the
 map), if you'd rather load them another way (on the disc they're VICEROM,
 VICEROB–E and VMAPM–O). There's also a printable
-function key strip.
+function key strip (`SANT87-key-strip.pdf`) to cut out and lay above the
+function keys.
 
 ### Controls
 
@@ -79,6 +81,97 @@ GAME OVER: the story starts again, off the ferry.
 
 The panel's arrow points to where you're going. The number beside it is the
 distance in tens of squares, and a flashing yellow square marks the spot.
+
+## How to play
+
+### Getting started
+
+You come off the ferry on the quay with 100 pesetas and a bag of
+something to sell in pocket 1. There's a car on the quay, unlocked and
+facing up the road into town. Your first stop is Mariano's bar in the West
+End. Sell him the bag and you're in. From then on the arrow on the panel,
+the f7 satnav and the f0 pages tell you where to go and what to do.
+
+### The panel
+
+- **Top row:** your money (in pesetas), a red **!** if you're carrying
+  contraband, your rank or your wanted stars, your hearts and your lives.
+- **Bottom row:** messages, or where you're heading, with an arrow and the
+  distance in tens of squares. A flashing yellow square marks the spot when
+  you're close.
+
+### Getting about
+
+- **On foot:** walk anywhere off the water. Walk up to a car, bike or boat
+  and press RETURN to get in. Some parked cars are locked: press RETURN to
+  pick the lock, then SPACE each time the marker reaches a mark. Three
+  misses sets the alarm off, but the door still opens.
+- **Cars** are quickest on the roads. Fields, tracks and sand slow you
+  down. You can cut across a pavement, but drive along one for long and
+  you're held back.
+- **Motorbikes** go almost anywhere, pavements and footpaths included, but
+  they're twitchy on rough ground.
+- **Boats** go on the water only.
+- Pull a driver out of their car by walking up to it and pressing RETURN.
+  Run into the traffic and the other driver may come after you in a road
+  rage.
+
+### The police and your stars
+
+Steal cars, hit people or drive like a maniac and the police notice:
+- **Stars:** one star is easy to lose; four or five and they come at you
+  with everything. Hit one person and you may get away with it; two in
+  quick succession, or one in front of the police, and it's a star.
+- **Losing them:** stars fade if you keep away from the police for a while.
+  A garage respray (100 pesetas) clears them. So does hiding in a lock-up,
+  or lying low at Pepe's finca up the north track.
+- **BUSTED:** let a police car box you in and you're arrested. Carrying
+  contraband (drugs, stolen goods, the crowbar), you lose it and all your
+  cash. Clean, it's a fine of half your cash.
+- **Bent cops:** about one police officer in four is bent. When he stops
+  you, press f0 quickly to pay him off (200 pesetas a star).
+- Steal a police car once its officer's got out and you have all five stars
+  at once.
+
+### Money and rank
+
+- **Cash machines:** money paid in at a cash machine is safe if you're
+  busted; money in your pocket isn't.
+- **Rank:** jobs earn you credibility as well as cash, and your rank
+  climbs from ROOKIE through DRIVER, HOOD, FIXER and BIGSHOT to BOSS. Some
+  phone jobs need a higher rank.
+- **Lives:** each promotion gives you a life (up to 9).
+
+### Jobs
+
+- **Phone boxes:** stand on one to take its next job. Each box has five,
+  in order. They include delivering narcotics, stealing cars, hot cars (steal
+  one, get it resprayed, deliver it), picking up a crew, and heists.
+- **The story:** missions for Mariano's bars, the harbour family (Neus and
+  Tío Vicent), the okupas at Pepe's finca (Pepita's old bus) and Xavi at Es
+  Paraiso. Finish them all, take over Glory's in one long night, and sail
+  away from Cala Salada at dawn. Each story mission you finish earns you a
+  life.
+- **Vehicles with jobs of their own:**
+  - **Taxi:** carries fares.
+  - **Ambulance:** takes the hurt to the Centre de Salut. Every five
+    patients earns a life.
+  - **Tow truck** (at the scrapyard): press T to hook a car or an old
+    wreck and take it to the crusher. Pepe and the gang pay extra for
+    clearing wrecks off their land.
+  - **Lorry** (at the warehouses): press T to hitch or unhitch the trailer.
+
+### Pages
+
+- **f0:** your status. Press again for the story so far, and again for the
+  job you're on and what to do next.
+- **f7:** the satnav. Choose who to go to (not during a phone job).
+
+### After the end
+
+When you've sailed off from Cala Salada, THE END comes up. Press f0 to go
+back to the town and carry on: the phones, the taxi and ambulance work,
+your money and your rank all carry on.
 
 ## Building it yourself
 
@@ -110,7 +203,7 @@ SAMAP=../tiles_design.json python3 tsa27.py
 for t in tsa[0-9]*.py tlongsa.py tldrsa.py; do SAMAP=../tiles_design.json python3 $t > /tmp/$t.txt 2>&1 || echo FAIL $t; done
 ```
 
-Most print `FAILS: 0` when they pass. A full run takes about ten minutes.
+Most print `FAILS: 0` when they pass. A full run takes about a quarter of an hour.
 The older `tgame`, `tcrew` and `ttear` tests are from the game's predecessor
 and are expected to fail.
 
@@ -126,7 +219,10 @@ and are expected to fail.
 | M, N, O | made by `mkmap.py` | the map |
 
 Calls between banks go through small stub routines. Banks A to D are full,
-or very nearly; bank E has about 10K free.
+or very nearly; bank E has about 4K free.
+
+`SA87RELEASE=1` builds the release: the same game without the SHIFT+f9
+test keys, which the tests use to skip missions.
 
 ### The f0 job page
 

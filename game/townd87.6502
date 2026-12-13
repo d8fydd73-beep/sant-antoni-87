@@ -121,7 +121,7 @@ TRACKMAX = 80                                 \ on a dirt track
 .mud
     JSR crossq : JSR crossq : JSR crossq
     JSR unstick
-    JSR skipq
+    JSR SKIPPER                              \ (33.24: skipq, or in the release an RTS)
     JSR psweep
     JSR marker
     JSR hurtq
@@ -450,6 +450,7 @@ skipk = &10FF
 .sk9
     RTS
 .skipq
+INCLUDE "relflag87.6502"            \ (33.24: SKIPPER - this, or in the release sk9's RTS)
     LDX #&88 : JSR skkey : BNE sk_up   \ f9
     LDX #&FF : JSR skkey : BNE sk_up   \ SHIFT
     LDA skipk : BNE sk9                       \ (once a press)

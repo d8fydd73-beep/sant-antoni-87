@@ -13,7 +13,7 @@
     LDX #NPHONES-1
 .ng1
     STA phonejob,X : DEX : BPL ng1
-    STA bankl : STA bankl+1 : STA bustt : STA spawnt
+    STA bankl : STA bankl+1 : STA bustt : STA spawnt : STA titled   \ (33.24: the title next frame)
     JSR hush
     LDA #NOBJ : STA lpstart
     LDA #&FF : STA copbump

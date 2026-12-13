@@ -162,7 +162,9 @@ m[R['bumpobj']] = T; m[R['lasthit']] = 60; m[S['msgt']] = 0
 raw(40)
 t87.tv_picture(b, 'out/sa3312-gameover.png')
 ok(m[R['lives']] == 0, 'the last life gone: waiting on the GAME OVER screen')
-raw(6, 'F0'); raw(10); hold(b, 20)
+raw(6, 'F0'); raw(20)
+ok(m[S['titled']] == 1, '(33.24) after GAME OVER: the title screen')
+raw(30); t87.title_space(b); hold(b, 20)
 print('    after:', repr(msg()), 'lives', m[R['lives']], 'at', (m[S['pxh']] - S['XMARGIN'], m[S['pyh']] - S['MARGIN'] + NY), 'money', m[S['money']])
 ok(m[R['lives']] == 3 and (m[S['pxh']] - S['XMARGIN'], m[S['pyh']] - S['MARGIN'] + NY) == (67, 159), 'f0: a new game, three lives, off the ferry')
 quay = [i for i in range(1, 24) if m[S['OTYPE'] + i] == 1 and (m[S['OXH'] + i] - S['XMARGIN'], m[S['OYH'] + i] - S['MARGIN'] + NY) == (65, 158)]

@@ -110,6 +110,11 @@ def v(b, n):
     return x - NY if n in YVARS else x
 
 SKIP_OPENING = True         # (older tests: the bag already sold, the phones open)
+def title_space(b):
+    """(33.24) the title screen waits for SPACE: press it and let go"""
+    b.keys = {KEY['SPC']}; b.run(until_vsync=b.vsync + 6, max_cycles=8 * 400000)
+    b.keys = set(); b.run(until_vsync=b.vsync + 6, max_cycles=8 * 400000)
+
 def start():
     b = make()
     if os.environ.get('PWATCH'):
@@ -125,7 +130,10 @@ def start():
     r = service(b, 4, 'VICE87')
     # service ends by entering the language: run on into the game
     b.run(until_vsync=b.vsync + 60, max_cycles=60 * 400000)
-    hold(b, 2)
+    if 'titled' in b.S and not os.environ.get('KEEPTITLE'):
+        title_space(b)               # (33.24) past the title screen
+    if not os.environ.get('KEEPTITLE'):
+        hold(b, 2)
     if SKIP_OPENING and 'story' in b.S:
         b.m[b.S['story']] = 2
         if 'trust' in b.SC: b.m[b.SC['trust']] = 60; b.m[b.SC['gmet']] = 1

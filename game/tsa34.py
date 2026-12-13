@@ -13,7 +13,7 @@ def put(x, y, car=None):
     if car is not None: m[S['mode']] = 1; m[S['pcol']] = car
     m[S['pxh']] = x + S['XMARGIN']; m[S['pyh']] = y - NY + S['MARGIN']; m[S['pxl']] = m[S['pyl']] = 0x80; m[S['ps']] = 0
 def of(i): return (m[S['OXH'] + i] - S['XMARGIN'], m[S['OYH'] + i] - S['MARGIN'] + NY)
-def vehicles(col): return [i for i in range(1, 24) if m[S['OTYPE'] + i] == S['OB_CAR'] and m[S['OCOL'] + i] == col]
+def vehicles(col): return [i for i in range(1, 24) if m[S['OTYPE'] + i] == S['OB_CAR'] and m[S['OCOL'] + i] == col and (col != S['BOATCOL'] or of(i)[1] < 40)]   # (boats: Cala Salada's, not the marina's)
 def beside(i, dy=-1):       # on foot, just off its end
     m[S['mode']] = 0
     y = m[S['OYH'] + i] * 256 + m[S['OYL'] + i] + dy * 0xA0

@@ -17,6 +17,7 @@ def ptext(b, row):
     return out
 b, r = t87.start(); S = b.S; m = b.m
 hold(b, 10)
+m[S['mchain']] = 4      # (33.24: Mariano's missions done - by his bar he'd start the first)
 m[S['pxh']] = 37 + S['XMARGIN']; m[S['pyh']] = 64 + S['MARGIN']; hold(b, 60)   # (parked cars are only about while you're near)
 taxi = [i for i in range(1, 24) if m[S['OTYPE'] + i] == 1 and m[S['OCOL'] + i] == S['TAXICOL']][0]
 m[S['pxh']] = m[S['OXH'] + taxi]; m[S['pxl']] = (m[S['OXL'] + taxi] - 0x60) & 255; m[S['pyh']] = m[S['OYH'] + taxi]; m[S['pyl']] = m[S['OYL'] + taxi]
@@ -52,7 +53,8 @@ for trial in range(6):
     panel_ok += pt[9:11] == want and pt[1:8] == GD.PLACES[v(b, 'fdest')][0].ljust(8)[1:]   # (the reader can take a B for an 8)
     times.append(v(b, 'jtime')); dists.append(dd)
     print('    to', (jx, jy), 'a kerb:', (jx, jy) in kerbs, 'squares', dd, 'by road', GD.dist((fx, fy), (jx, jy)), 'time', v(b, 'jtime'), 'panel', repr(pt))
-    ok((jx, jy) in kerbs and 45 <= dd < 150, 'destination on a reachable kerb, a good drive off (45-150)')
+    ok(((jx, jy) in kerbs or GD.PLACES[v(b, 'fdest')][0] == 'PIER') and 45 <= dd < 150,   # (the pier: on its road since 33.10)
+    'destination on a reachable kerb, a good drive off (45-150)')
     # drop off: put the cab there
     if trial == 99: pass
     m[S["pxh"]] = jx + 1; m[S["pyh"]] = jy + S['MARGIN']; m[S["ps"]] = 0

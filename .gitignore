@@ -1,7 +1,8 @@
 # build output
-game/out/
-__pycache__/
-*.pyc
 # scratch files from testing
-game/x*_tmp.py
 *.osm
+*.pyc
+__pycache__/
+game/out/
+game/x*_tmp.py
+relflag87.6502
